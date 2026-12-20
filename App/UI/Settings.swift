@@ -182,6 +182,7 @@ private struct UpdatePage: View {
                 if let d = model.updater.lastCheck { Text("마지막 확인 \(d, format: .relative(presentation: .named))").foregroundStyle(.secondary) }
             }
         }
+        .onAppear { model.updater.adoptChoice() }
     }
 }
 
@@ -200,6 +201,7 @@ private struct AboutPage: View {
             HStack {
                 Button("홈페이지") { NSWorkspace.shared.open(URL(string: "https://github.com/indextrown/ripple")!) }
                 Button("처음 안내 다시 보기") { model.showOnboarding() }
+                Button("함께 쓴 오픈소스") { if let url = Bundle.main.url(forResource: "Licenses", withExtension: "txt") { NSWorkspace.shared.open(url) } }
             }
             Divider()
             Button("Ripple 지우기…", role: .destructive) { model.uninstall() }

@@ -1,5 +1,16 @@
 import Foundation
 
+extension UserDefaults {
+    /// 자동 시험은 따로 만든 저장소를 써서, 쓰던 설정을 건드리지 않습니다.
+    @MainActor static let ripple: UserDefaults = {
+        #if DEBUG
+        let name = "com.indextrown.Ripple.selftest"
+        if SelfTest.requested, let store = UserDefaults(suiteName: name) { store.removePersistentDomain(forName: name); return store }
+        #endif
+        return .standard
+    }()
+}
+
 /// 사용자가 고르는 값. 모두 이 맥 안에만 저장합니다.
 @MainActor @Observable final class Preferences {
     enum UpdateMode: String, CaseIterable, Identifiable {
@@ -20,7 +31,7 @@ import Foundation
         var title: String { switch self { case .one: "1시간"; case .two: "2시간"; case .unplugged: "전원 뺄 때까지" } }
     }
 
-    @ObservationIgnored private let store = UserDefaults.standard
+    @ObservationIgnored private let store: UserDefaults
     var left: Bool { didSet { store.set(left, forKey: "left") } }
     var middle: Bool { didSet { store.set(middle, forKey: "middle") } }
     var side: Bool { didSet { store.set(side, forKey: "side") } }
@@ -39,7 +50,8 @@ import Foundation
         "com.blackmagic-design.DaVinciResolve", "com.figma.Desktop", "com.bohemiancoding.sketch3", "org.blenderfoundation.blender", "com.valvesoftware.steam",
     ]
 
-    init() {
+    init(store: UserDefaults = .ripple) {
+        self.store = store
         store.register(defaults: ["left": true, "hold": 0.4, "duration": 3600, "batteryFloor": 20, "darkWhenClosed": true, "excluded": Self.usuallyExcluded])
         left = store.bool(forKey: "left")
         middle = store.bool(forKey: "middle")

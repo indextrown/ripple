@@ -19,8 +19,14 @@ import Sparkle
         guard controller == nil else { return }
         let c = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: self)
         controller = c
+        adoptChoice()
         apply()
         c.startUpdater()
+    }
+
+    /// 업데이트 창에서 ‘자동 다운로드 및 설치’를 체크했으면 설정에도 옮깁니다.
+    func adoptChoice() {
+        if preferences.updateMode == .ask, controller?.updater.automaticallyDownloadsUpdates == true { preferences.updateMode = .silent }
     }
 
     func apply() {
@@ -52,7 +58,9 @@ import Sparkle
     func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem, immediateInstallationBlock: @escaping () -> Void) -> Bool {
         guard preferences.updateMode == .silent else { return false }
         UserDefaults.standard.set(item.displayVersionString, forKey: "installedQuietly")
-        whenFree(idle: 120, immediateInstallationBlock)
+        // 시험할 때만 `quietSeconds`로 줄입니다.
+        let quiet = UserDefaults.standard.double(forKey: "quietSeconds")
+        whenFree(idle: quiet > 0 ? quiet : 120, immediateInstallationBlock)
         return true
     }
 

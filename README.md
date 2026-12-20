@@ -113,3 +113,5 @@ Ripple.app/Contents/MacOS/Ripple --selftest    # Debug 빌드 전용. 30초쯤 �
 ## 라이선스
 
 아직 정하지 않았어요. 정하기 전까지 코드의 권리는 만든 사람에게 있어요.
+
+업데이트에는 [Sparkle](https://sparkle-project.org)을 써요. 사용 조건은 [Licenses.txt](App/Resources/Licenses.txt)에 있어요.

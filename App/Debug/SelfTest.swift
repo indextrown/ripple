@@ -122,7 +122,6 @@ private enum TailTap {
     private func run() async {
         if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         if CommandLine.arguments.contains("--light") { NSApp.appearance = NSAppearance(named: .aqua) }
-        let saved = model.slots.list
         model.slots.list = Slots.standard
         model.launch()
         model.observe = { [weak self] in self?.log.append($0) }
@@ -135,9 +134,8 @@ private enum TailTap {
         window.center()
         // 사람이 마우스를 쓰는 중이면 끼어들지 않습니다.
         for _ in 0..<40 where busy { await wait(500) }
-        if busy || !model.listening { return finish(saved, busy ? "마우스를 쓰는 중" : "손쉬운 사용 허락 없음") }
+        if busy || !model.listening { return finish(busy ? "마우스를 쓰는 중" : "손쉬운 사용 허락 없음") }
         let home = CGEvent(source: nil)?.location ?? .zero
-        let keep = (model.preferences.left, model.preferences.option, model.preferences.hold, model.preferences.excluded)
         (model.preferences.left, model.preferences.hold, model.preferences.excluded) = (true, 0.4, [])
         window.orderFrontRegardless()
         NSApp.activate()
@@ -145,9 +143,8 @@ private enum TailTap {
         await wait(500)
         await ringChecks()
         await toolChecks()
-        (model.preferences.left, model.preferences.option, model.preferences.hold, model.preferences.excluded) = keep
         post(.mouseMoved, home)
-        finish(saved, nil)
+        finish(nil)
     }
 
     private func ringChecks() async {
@@ -279,6 +276,7 @@ private enum TailTap {
         add("6분할 파일을 만듦", made.flatMap { PDFDocument(url: $0)?.pageCount } == 2)
 
         for page in SettingsPage.Page.allCases { model.showSettings(page); await wait(350); snap("settings-\(page.rawValue)", [model.windows["settings"]]) }
+        add("제외할 앱의 처음 목록", model.preferences.excluded.isEmpty && !Preferences.usuallyExcluded.isEmpty && Preferences(store: .init(suiteName: "com.indextrown.Ripple.fresh")!).excluded == Preferences.usuallyExcluded)
         add("설정 창이 열림", model.windows.isVisible("settings"))
         await dragChecks()
         model.windows.close("settings")
@@ -328,8 +326,8 @@ private enum TailTap {
         model.windows.close("settings")
     }
 
-    private func finish(_ slots: [Slot], _ why: String?) {
-        model.slots.list = slots
+    private func finish(_ why: String?) {
+        UserDefaults.ripple.removePersistentDomain(forName: "com.indextrown.Ripple.selftest")
         struct Out: Encodable { let stopped: String?; let checks: [Check] }
         if let data = try? JSONEncoder().encode(Out(stopped: why, checks: checks)) { print(String(decoding: data, as: UTF8.self)) }
         fflush(stdout)

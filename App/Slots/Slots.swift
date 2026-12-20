@@ -52,10 +52,10 @@ enum Slot: Codable, Equatable, Hashable {
 
 @MainActor @Observable final class Slots {
     private static let key = "slots"
-    var list: [Slot] { didSet { if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: Self.key) } } }
+    var list: [Slot] { didSet { if let data = try? JSONEncoder().encode(list) { UserDefaults.ripple.set(data, forKey: Self.key) } } }
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key), let saved = try? JSONDecoder().decode([Slot].self, from: data), saved.count == 8 {
+        if let data = UserDefaults.ripple.data(forKey: Self.key), let saved = try? JSONDecoder().decode([Slot].self, from: data), saved.count == 8 {
             list = saved
         } else {
             list = Self.standard
