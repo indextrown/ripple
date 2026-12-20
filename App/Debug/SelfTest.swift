@@ -35,6 +35,24 @@ import SwiftUI
     }
 }
 
+/// Finder처럼 파일을 끌어내는 자리.
+@MainActor private final class FileSource: NSView, NSDraggingSource {
+    var files: [URL] = []
+    private var dragging = false
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
+    func draggingSession(_ session: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) { dragging = false }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseDragged(with event: NSEvent) {
+        guard !dragging else { return }
+        dragging = true
+        beginDraggingSession(with: files.map {
+            let item = NSDraggingItem(pasteboardWriter: $0 as NSURL)
+            item.setDraggingFrame(bounds, contents: NSWorkspace.shared.icon(forFile: $0.path(percentEncoded: false)))
+            return item
+        }, event: event, source: self)
+    }
+}
+
 /// Ripple을 지나 다른 앱으로 가는 마지막 자리에서, 누름이 언제 닿는지 봅니다.
 private enum TailTap {
     private static let arrived = OSAllocatedUnfairLock<ContinuousClock.Instant?>(initialState: nil)
@@ -250,6 +268,12 @@ private enum TailTap {
             ctx.closePDF()
             return url
         }
+        model.pdf(.merge); await wait(400); window.orderOut(nil)
+        if let w = model.windows["pdf.merge"], let job = model.job(.merge) {
+            let sent = await drop(Array(files.prefix(2)), on: w, at(w, 160, 100))
+            add("PDF 두 개를 끌어다 놓기", sent && job.files.map(\.pages).sorted() == [2, 8], "\(job.files.map(\.pages))쪽 \(job.problem ?? "")")
+        }
+        model.windows.close("pdf.merge")
         model.pdf(.merge, files: files); await wait(400); snap("pdf-merge", [model.windows["pdf.merge"]])
         window.orderOut(nil)
         if let w = model.windows["pdf.merge"], let job = model.job(.merge) {
@@ -294,6 +318,27 @@ private enum TailTap {
     private func onTop(_ w: NSWindow, _ p: CGPoint) -> Bool { NSWindow.windowNumber(at: Screens.flip(p), belowWindowWithWindowNumber: 0) == w.windowNumber }
     private func drag(_ w: NSWindow, _ a: CGPoint, _ b: CGPoint) async -> Bool {
         guard onTop(w, a), onTop(w, b) else { return false }
+        return await move(a, b)
+    }
+
+    /// 파일을 다른 창에서 끌어와 `w`의 `b` 자리에 놓습니다.
+    private func drop(_ files: [URL], on w: NSWindow, _ b: CGPoint) async -> Bool {
+        let source = FileSource(frame: NSRect(x: 0, y: 0, width: 60, height: 60))
+        source.files = files
+        let tray = NSWindow(contentRect: source.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        tray.isReleasedWhenClosed = false
+        tray.level = .floating
+        tray.contentView = source
+        tray.setFrameOrigin(NSPoint(x: w.frame.minX - 80, y: w.frame.midY))
+        tray.orderFrontRegardless()
+        defer { tray.close() }
+        await wait(150)
+        let a = Screens.flip(NSPoint(x: tray.frame.midX, y: tray.frame.midY))
+        guard onTop(tray, a), onTop(w, b) else { return false }
+        return await move(a, b)
+    }
+
+    private func move(_ a: CGPoint, _ b: CGPoint) async -> Bool {
         post(.mouseMoved, a); await wait(60); post(.leftMouseDown, a); await wait(60)
         for i in 1...14 { let t = CGFloat(i) / 14; post(.leftMouseDragged, CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)); await wait(25) }
         await wait(250); post(.leftMouseUp, b); await wait(700)
@@ -309,6 +354,10 @@ private enum TailTap {
         var want = before; want.insert(want.remove(at: 0), at: 2)
         add("칸을 끌어서 순서 바꾸기", sent && model.slots.list == want, model.slots.list.prefix(3).map(\.symbol).joined(separator: ", "))
         snap("after-drag", [w])
+        model.slots.list = before
+        let app = URL(filePath: "/System/Applications/Calculator.app")
+        let dropped = await drop([app], on: w, at(w, 170, Self.firstRow + 4 * Self.rowPitch))
+        add("Finder에서 앱을 끌어 칸에 넣기", dropped && model.slots.list[4] == .open(path: app.path(percentEncoded: false)), model.slots.list[4].name)
         model.slots.list = before
     }
     static let firstRow: CGFloat = 177, rowPitch: CGFloat = 44
