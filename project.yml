@@ -1,31 +1,73 @@
-name: Kkuk
+name: Ripple
 options:
   bundleIdPrefix: com.indextrown
   deploymentTarget: { macOS: "14.0" }
   createIntermediateGroups: true
 configFiles: { Debug: Config/Shared.xcconfig, Release: Config/Shared.xcconfig }
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
 packages:
-  KkukCore: { path: Packages/KkukCore }
+  RippleCore: { path: Packages/RippleCore }
+  Sparkle: { url: https://github.com/sparkle-project/Sparkle, exactVersion: 2.11.0 }
 targets:
-  KkukLab:
+  Ripple:
     type: application
     platform: macOS
-    sources: [App/Lab]
-    dependencies: [{ package: KkukCore }]
+    sources:
+      - App
+      - path: Helper/com.indextrown.Ripple.Helper.plist
+        buildPhase: { copyFiles: { destination: wrapper, subpath: Contents/Library/LaunchDaemons } }
+    dependencies:
+      - package: RippleCore
+      - package: Sparkle
+      - target: RippleHelper
+        embed: true
+        codeSign: true
+        copy: { destination: executables }
     info:
-      path: build/generated/KkukLab-Info.plist
+      path: build/generated/Ripple-Info.plist
       properties:
-        CFBundleDisplayName: 꾹 시험
-        CFBundleShortVersionString: "0.0.1"
-        CFBundleVersion: "1"
-        LSMinimumSystemVersion: "14.0"
+        CFBundleDisplayName: Ripple
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: ko
         CFBundleLocalizations: [ko]
+        LSMinimumSystemVersion: "14.0"
+        LSApplicationCategoryType: public.app-category.utilities
+        LSUIElement: true
+        NSHumanReadableCopyright: "© 2026 indextrown"
+        SUFeedURL: https://github.com/indextrown/ripple/releases/latest/download/appcast.xml
+        SUPublicEDKey: "j2qD8fMfxYsNK+0BW7+1ArIdpiK8ZITTSPYyaWawwwo="
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.indextrown.KkukLab
-        PRODUCT_NAME: KkukLab
+        PRODUCT_BUNDLE_IDENTIFIER: com.indextrown.Ripple
+        PRODUCT_NAME: Ripple
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
+  RippleHelper:
+    type: tool
+    platform: macOS
+    sources: [{ path: Helper, excludes: ["*.plist"] }]
+    dependencies: [{ package: RippleCore }]
+    info:
+      path: build/generated/RippleHelper-Info.plist
+      properties:
+        CFBundleIdentifier: com.indextrown.Ripple.Helper
+        CFBundleName: Ripple 도우미
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.indextrown.Ripple.Helper
+        PRODUCT_NAME: RippleHelper
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
 schemes:
-  KkukLab:
-    build: { targets: { KkukLab: all } }
+  Ripple:
+    build: { targets: { Ripple: all } }
+    archive: { config: Release }
