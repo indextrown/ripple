@@ -1,0 +1,29 @@
+name: Kkuk
+options:
+  bundleIdPrefix: com.indextrown
+  deploymentTarget: { macOS: "14.0" }
+  createIntermediateGroups: true
+configFiles: { Debug: Config/Shared.xcconfig, Release: Config/Shared.xcconfig }
+packages:
+  KkukCore: { path: Packages/KkukCore }
+targets:
+  KkukLab:
+    type: application
+    platform: macOS
+    sources: [App/Lab]
+    dependencies: [{ package: KkukCore }]
+    info:
+      path: build/generated/KkukLab-Info.plist
+      properties:
+        CFBundleDisplayName: 꾹 시험
+        CFBundleShortVersionString: "0.0.1"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "14.0"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.indextrown.KkukLab
+        PRODUCT_NAME: KkukLab
+        GENERATE_INFOPLIST_FILE: NO
+schemes:
+  KkukLab:
+    build: { targets: { KkukLab: all } }

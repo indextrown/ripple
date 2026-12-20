@@ -1,0 +1,3 @@
+// 이 파일을 Local.xcconfig로 복사하고 값을 채우세요.
+DEVELOPMENT_TEAM = XXXXXXXXXX
+CODE_SIGN_IDENTITY = Apple Development

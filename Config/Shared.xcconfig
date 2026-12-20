@@ -1,0 +1,6 @@
+// 서명 팀은 Local.xcconfig에만 적습니다. 저장소에는 올리지 않습니다.
+#include? "Local.xcconfig"
+MACOSX_DEPLOYMENT_TARGET = 14.0
+SWIFT_VERSION = 6.0
+CODE_SIGN_STYLE = Manual
+ENABLE_HARDENED_RUNTIME = YES
