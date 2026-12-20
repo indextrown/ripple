@@ -8,6 +8,8 @@ import KkukCore
 
     var machine = PressMachine()
     var hold: Duration = .milliseconds(400)
+    /// 링이 열릴 때마다 지금의 칸을 물어봅니다.
+    var items: () -> [RingItem] = { [] }
     var onEffect: (PressMachine.Effect) -> Void = { _ in }
     private(set) var timeouts = 0
     /// 이벤트 하나를 처리하는 데 걸린 가장 긴 시간(초).
@@ -38,6 +40,15 @@ import KkukCore
         heldDown = nil
         machine.reset()
         ring.hide()
+    }
+
+    /// 칸을 고른 뒤 같은 자리에 이어서 띄우는 링.
+    func present(_ items: [RingItem], at center: CGPoint) {
+        guard machine.isIdle, !items.isEmpty else { return }
+        machine.present(center: center, slots: items.count)
+        self.center = center
+        ring.show(items, at: center)
+        setRingTap(true)
     }
 
     private func setRingTap(_ on: Bool) { if let ringTap { CGEvent.tapEnable(tap: ringTap, enable: on) } }
@@ -79,6 +90,7 @@ import KkukCore
         case .leftMouseDown, .otherMouseDown:
             if type == .otherMouseDown, !isMiddle { return true }
             let area = Screens.usable(at: point)
+            if machine.isIdle { machine.config.slots = 8 }
             let plain = event.flags.isDisjoint(with: [.maskCommand, .maskControl, .maskAlternate, .maskShift])
             input = .down(point, center: RingGeometry.center(for: point, in: area ?? .infinite),
                           trigger: type == .leftMouseDown ? .left : .middle, eligible: area != nil && plain)
@@ -111,7 +123,7 @@ import KkukCore
     }
 
     /// 링이 남아 있을 때 가리킨 칸만 밝힙니다.
-    private var center = CGPoint.zero
+    private(set) var center = CGPoint.zero
     private func hover(_ point: CGPoint) {
         let slot = RingGeometry.hitSlot(center: center, point: point, count: machine.config.slots)
         if ring.model.aimed != slot { ring.model.aimed = slot }
@@ -131,7 +143,7 @@ import KkukCore
             case let .open(_, center):
                 heldDown = nil
                 self.center = center
-                ring.show(at: center)
+                ring.show(items(), at: center)
                 setRingTap(true)
                 NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
             case let .aim(slot):

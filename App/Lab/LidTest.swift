@@ -3,7 +3,7 @@ import KkukCore
 
 /// 덮개를 닫아도 맥이 깨어 있는지 재고, 끝나면 되돌립니다.
 @MainActor @Observable final class LidTest {
-    enum Phase: Equatable { case idle, asking, waiting, closed, finished(LidReport), stopped(String) }
+    enum Phase: Equatable { case idle, asking, waiting, closed, keeping, finished(LidReport), stopped(String) }
 
     private(set) var phase: Phase = .idle
     private(set) var beats: [Heartbeat] = []
@@ -17,7 +17,17 @@ import KkukCore
     static let folder = URL.applicationSupportDirectory.appending(path: "KkukLab")
     private var setup = Watchdog(owner: getpid(), directory: LidTest.folder, seconds: 0, batteryFloor: 20)
 
+    /// 링에서 켠 경우. 덮개를 열어도 끝내지 않고 정한 시간까지 이어 갑니다.
+    private var keep = false
+    @ObservationIgnored var onKeepBegan: () -> Void = {}
+    @ObservationIgnored var onKeepEnded: (Bool) -> Void = { _ in }
+
     var isRunning: Bool { dog != nil }
+    var isKeeping: Bool { phase == .keeping }
+
+    func toggleKeep() {
+        if isRunning { stop() } else { start(seconds: 3600, keep: true) }
+    }
     var closedSoFar: Double { LidReport.make(from: beats, needed: needed).lidClosed }
 
     func refresh() { sleepDisabled = Power.sleepDisabled }
@@ -37,11 +47,12 @@ import KkukCore
         return p
     }
 
-    func start(seconds: Double) {
+    func start(seconds: Double, keep: Bool = false) {
         guard !isRunning else { return }
+        self.keep = keep
         needed = seconds
         beats = []
-        setup.seconds = Int(seconds) + 300
+        setup.seconds = Int(seconds) + (keep ? 0 : 300)
         do {
             try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
             try? FileManager.default.removeItem(at: setup.stopFile)
@@ -77,11 +88,13 @@ import KkukCore
         try? Data().write(to: setup.beatFile)
         if phase == .asking {
             guard beat.sleepDisabled else { return }
-            phase = .waiting
+            phase = keep ? .keeping : .waiting
+            if keep { onKeepBegan() }
         }
-        guard phase == .waiting || phase == .closed else { return }
+        guard phase == .waiting || phase == .closed || phase == .keeping else { return }
         let before = closedSoFar
         beats.append(beat)
+        if phase == .keeping { return }
         if beat.lidClosed { phase = .closed }
         if before < needed, closedSoFar >= needed { NSSound(named: "Glass")?.play() }
         // 닫자마자 잠들면 '닫힘' 기록 없이 시간만 비므로 그것도 끝난 것으로 봅니다.
@@ -105,6 +118,10 @@ import KkukCore
         switch phase {
         case .asking: phase = .stopped("관리자 허락을 받지 않아 시작하지 않았습니다.")
         case .waiting: phase = .stopped("덮개를 닫기 전에 끝났습니다.")
+        case .keeping:
+            save(LidReport.make(from: beats, needed: needed))
+            phase = .idle
+            onKeepEnded(!sleepDisabled)
         case .closed:
             // 시간, 배터리 조건으로 감시가 먼저 끝난 경우입니다.
             let report = LidReport.make(from: beats, needed: needed)

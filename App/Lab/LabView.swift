@@ -36,7 +36,7 @@ struct LabView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("1. 꾹 눌러 링 열기").font(.title2.bold())
             if press.running {
-                Text("0.4초 누르고, 칸 쪽으로 밀었다 놓으세요. 이 창뿐 아니라 다른 앱에서도 열립니다.")
+                Text("0.4초 누르면 링이 열립니다. 그대로 떼면 고정되고, 칸을 누르면 실행됩니다. 누른 채 칸까지 밀었다 놓아도 됩니다. 다른 앱 위에서도 열립니다.").fixedSize(horizontal: false, vertical: true)
                 PadView(pad: press.pad).frame(height: 118)
                     .background(LinearGradient(colors: [Color(red: 0.36, green: 0.72, blue: 0.93), Color(red: 0.80, green: 0.91, blue: 0.97), Color(red: 1, green: 0.70, blue: 0.48)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 12))
                 HStack {
@@ -47,6 +47,8 @@ struct LabView: View {
                 HStack(spacing: 12) {
                     Button(press.testing ? "시험하는 중" : "자동 시험") { Task { await press.selfTest() } }.disabled(press.testing)
                     Text("몇 초 동안 마우스가 저절로 움직입니다.").font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("칸 바꾸기") { press.actions.edit() }
                 }
                 if !press.checks.isEmpty, !press.testing { results }
             } else {
@@ -72,6 +74,9 @@ struct LabView: View {
             switch lid.phase {
             case .asking:
                 Text("macOS가 띄운 창에 관리자 암호를 넣어 주세요. 이 앱은 암호를 보지 못합니다.")
+            case .keeping:
+                Text("덮개를 닫아도 켜져 있습니다. 1시간이 지나거나 배터리가 20%가 되면 저절로 꺼집니다.").bold()
+                Button("끄기") { lid.stop() }
             case .waiting:
                 Text("이제 덮개를 닫으세요. \(Int(lid.needed))초가 지나면 소리가 납니다. 소리가 나면 여세요.").bold()
                 Button("그만두기") { lid.stop() }

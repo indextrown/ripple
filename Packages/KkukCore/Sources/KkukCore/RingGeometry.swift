@@ -4,8 +4,8 @@ import CoreGraphics
 public enum RingGeometry {
     public static let diameter: CGFloat = 200
     public static let holeDiameter: CGFloat = 86
-    /// 누른 채 밀 때, 이만큼 움직여야 칸을 고른 것으로 봅니다.
-    public static let deadZone: CGFloat = 28
+    /// 누른 채 밀 때, 이만큼 움직여야 칸을 고른 것으로 봅니다. 눈에 보이는 구멍 크기와 거의 같습니다.
+    public static let deadZone: CGFloat = 38
     /// 링 아래 이름표가 들어갈 자리.
     public static let labelRoom: CGFloat = 44
 

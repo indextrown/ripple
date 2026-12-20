@@ -47,7 +47,7 @@ public struct PressMachine: Sendable {
         case cancelTimer
         case open(origin: CGPoint, center: CGPoint)
         case aim(Int?)
-        /// 제자리에서 놓아 링을 남겨 둡니다.
+        /// 가운데에서 놓아 링을 고정합니다.
         case stick
         case run(Int)
         case cancel
@@ -71,7 +71,7 @@ public struct PressMachine: Sendable {
         case pending(origin: CGPoint, center: CGPoint, held: Bool)
         /// 아래 앱이 가져간 누름. 뗄 때까지 끼어들지 않습니다.
         case passing
-        case open(origin: CGPoint, center: CGPoint, slot: Int?, moved: Bool, owesUp: Bool)
+        case open(origin: CGPoint, center: CGPoint, slot: Int?, owesUp: Bool)
         /// 누른 채 Esc로 닫음. 손을 뗄 때까지 기다립니다.
         case spent(owesUp: Bool)
         case sticky(center: CGPoint)
@@ -93,12 +93,18 @@ public struct PressMachine: Sendable {
 
     public mutating func reset() { state = .idle }
 
+    /// 누르지 않고 고정된 링을 바로 띄웁니다. 칸을 고른 뒤 이어지는 두 번째 링에 씁니다.
+    public mutating func present(center: CGPoint, slots: Int) {
+        config.slots = slots
+        state = .sticky(center: center)
+    }
+
     public mutating func handle(_ input: Input) -> Output {
         switch (state, input) {
         case let (.idle, .down(point, center, trigger, eligible)):
             guard eligible else { state = .passing; return Output(.pass) }
             if trigger == .middle {
-                state = .open(origin: point, center: center, slot: nil, moved: false, owesUp: false)
+                state = .open(origin: point, center: center, slot: nil, owesUp: false)
                 return Output(.swallow, [.open(origin: point, center: center)])
             }
             let held = config.delivery == .holdBack
@@ -115,26 +121,25 @@ public struct PressMachine: Sendable {
             return Output(.pass, [.cancelTimer], releaseHeldDown: held)
 
         case let (.pending(origin, center, held), .holdElapsed):
-            state = .open(origin: origin, center: center, slot: nil, moved: false, owesUp: !held)
+            state = .open(origin: origin, center: center, slot: nil, owesUp: !held)
             return Output(.swallow, [.open(origin: origin, center: center)])
 
         case (.passing, .up):
             state = .idle
             return Output(.pass)
 
-        case let (.open(origin, center, old, moved, owesUp), .dragged(point)):
+        case let (.open(origin, center, old, owesUp), .dragged(point)):
             let slot = RingGeometry.slot(from: origin, to: point, count: config.slots)
-            state = .open(origin: origin, center: center, slot: slot, moved: moved || slot != nil, owesUp: owesUp)
+            state = .open(origin: origin, center: center, slot: slot, owesUp: owesUp)
             return Output(.swallow, slot == old ? [] : [.aim(slot)])
 
-        case let (.open(_, center, slot, moved, owesUp), .up):
+        case let (.open(_, center, slot, owesUp), .up):
             let disposition: Disposition = owesUp ? .neutralize : .swallow
             if let slot { state = .idle; return Output(disposition, [.run(slot)]) }
-            if moved { state = .idle; return Output(disposition, [.cancel]) }
             state = .sticky(center: center)
             return Output(disposition, [.stick])
 
-        case let (.open(_, _, _, _, owesUp), .escape):
+        case let (.open(_, _, _, owesUp), .escape):
             state = .spent(owesUp: owesUp)
             return Output(.swallow, [.cancel])
 

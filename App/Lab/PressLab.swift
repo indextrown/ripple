@@ -52,28 +52,54 @@ import KkukCore
     private(set) var trusted = AXIsProcessTrusted()
     private(set) var running = false
     private(set) var last = "아직 열지 않았습니다"
+    /// 두 번째 링에 떠 있는 앱들. 비어 있으면 첫 번째 링입니다.
+    @ObservationIgnored private(set) var apps: [NSRunningApplication] = []
     private(set) var clicks = 0
     private(set) var checks: [Check] = []
     private(set) var testing = false
     var delivery: Delivery = .holdBack { didSet { tap.machine.config.delivery = delivery } }
 
+    let actions: Actions
     @ObservationIgnored let tap = PressTap()
     @ObservationIgnored let pad = Pad()
     @ObservationIgnored private var log: [PressMachine.Effect] = []
 
-    init() {
+    init(lid: LidTest) {
+        actions = Actions(lid: lid)
+        tap.items = { [actions] in actions.ringItems }
         tap.machine.config.delivery = .holdBack
         pad.onClick = { [weak self] in self?.clicks += 1 }
         tap.onEffect = { [weak self] effect in
             guard let self else { return }
             self.log.append(effect)
             switch effect {
-            case .open: self.last = "링이 열렸습니다"
-            case .stick: self.last = "링이 남았습니다. 칸을 누르거나 Esc로 닫으세요"
-            case let .run(i): self.last = "‘\(RingItem.samples[i].name)’을 골랐습니다"
-            case .cancel: self.last = "취소했습니다"
+            case .open: self.apps = []; self.last = "링이 열렸습니다"
+            case .stick: self.last = "링이 고정됐습니다. 칸을 누르거나 Esc로 닫으세요"
+            case let .run(i): self.choose(i)
+            case .cancel: self.apps = []; self.last = "닫았습니다"
             default: break
             }
+        }
+    }
+
+    private func choose(_ i: Int) {
+        if !apps.isEmpty {
+            guard apps.indices.contains(i) else { return }
+            let app = apps[i]
+            apps = []
+            last = "\(app.localizedName ?? "앱")으로 바꿨습니다"
+            if !testing { NSApp.yieldActivation(to: app); app.activate() }
+            return
+        }
+        let slot = actions.slots.list[i]
+        last = "‘\(slot.name)’을 골랐습니다"
+        // 마우스 이벤트를 처리하는 도중이므로, 실제 일은 끝난 다음에 시작합니다.
+        Task {
+            if slot == .switcher {
+                apps = actions.runningApps()
+                if apps.isEmpty { actions.hud.show("square.on.square", "켜져 있는 다른 앱이 없습니다"); return }
+                tap.present(apps.enumerated().map { RingItem(id: $0.offset, name: $0.element.localizedName ?? "앱", icon: $0.element.icon) }, at: tap.center)
+            } else if !testing { actions.run(slot, at: i) }
         }
     }
 
@@ -113,6 +139,12 @@ import KkukCore
         return true
     }
 
+    /// 칸 `i` 쪽으로 `r`만큼 떨어진 자리
+    private func spot(_ p: CGPoint, _ i: Int, _ r: CGFloat) -> CGPoint {
+        let a = Double(i) * .pi / 4 - .pi / 2
+        return CGPoint(x: p.x + r * cos(a), y: p.y + r * sin(a))
+    }
+
     /// 마우스를 몇 초 동안 직접 움직여, 두 방식 모두에서 아래 컨트롤이 어떻게 되는지 봅니다.
     func selfTest(_ modes: [Delivery] = [.holdBack], snapshot: (() async -> Void)? = nil) async {
         guard running, !testing else { return }
@@ -149,7 +181,31 @@ import KkukCore
             let stuck = log.contains(.stick)
             if let snapshot, mode == .holdBack { post(.mouseMoved, right(b, 72)); await wait(250); await snapshot() }
             esc(); await wait(120)
-            add("제자리에서 놓으면 남고 Esc로 닫힘", sent && stuck && log.last == .cancel && pad.clicks == n, "버튼 눌림 \(pad.clicks - n)번")
+            add("제자리에서 놓으면 고정되고 Esc로 닫힘", sent && stuck && log.last == .cancel && pad.clicks == n, "버튼 눌림 \(pad.clicks - n)번")
+
+            clear()
+            sent = await gesture(b, hold: 560, moves: [right(b, 60), right(b, 12)])
+            let pinned = log.last == .stick && !tap.machine.isIdle
+            esc(); await wait(120)
+            add("밀었다 가운데로 돌아와 놓아도 고정", sent && pinned && tap.machine.isIdle)
+
+            clear()
+            sent = await gesture(b, hold: 560)
+            await wait(1200)
+            let stays = !tap.machine.isIdle
+            if sent, stays { post(.leftMouseDown, right(b, 72)); await wait(60); post(.leftMouseUp, right(b, 72)) }
+            await wait(250)
+            add("고정된 링에서 눌러 고르기", sent && stays && slots() == [2])
+
+            if actions.slots.list[1] == .switcher, !actions.runningApps().isEmpty {
+                clear()
+                sent = await gesture(b, hold: 560, moves: [CGPoint(x: b.x + 40, y: b.y - 40), CGPoint(x: b.x + 51, y: b.y - 51)])
+                await wait(350)
+                let second = !apps.isEmpty && !tap.machine.isIdle
+                if let snapshot { await snapshot() }
+                esc(); await wait(150)
+                add("앱 전환은 두 번째 링을 띄움", sent && second && tap.machine.isIdle, "앱 \(tap.ring.model.items.count)개")
+            }
 
             clear()
             sent = await gesture(c, hold: 560, moves: [right(c, 30), right(c, 70)])
@@ -170,6 +226,27 @@ import KkukCore
             await wait(600)
             sent = await gesture(pad.global(pad.text, 0.05, 0.1), hold: 40, moves: (1...5).map { right(pad.global(pad.text, 0.05, 0.1), CGFloat($0) * 16) })
             add("바로 끌면 평소처럼 선택", sent && log.allSatisfy { $0 == .startTimer || $0 == .cancelTimer } && pad.text.selectedRange().length > 0, "선택된 글자 \(pad.text.selectedRange().length)개")
+        }
+        // 여기부터는 칸의 실제 동작까지 이어 봅니다. 뜬 창은 바로 닫습니다.
+        if modes == [.holdBack] {
+            testing = false
+            let b = pad.global(pad.button)
+            if let i = actions.slots.list.firstIndex(of: .merge) {
+                let sent = await gesture(b, hold: 560, moves: [spot(b, i, 45), spot(b, i, 72)])
+                await wait(1300)
+                let panel = NSApp.windows.compactMap { $0 as? NSOpenPanel }.first(where: \.isVisible)
+                checks.append(Check(delivery: "holdBack", name: "PDF 합치기는 파일 고르는 창을 띄움", passed: sent && panel != nil, detail: ""))
+                panel?.cancel(nil)
+                await wait(400)
+            }
+            if let i = actions.slots.list.firstIndex(of: .edit) {
+                let sent = await gesture(b, hold: 560, moves: [spot(b, i, 45), spot(b, i, 72)])
+                await wait(600)
+                let window = NSApp.windows.first { $0.title == "칸 바꾸기" && $0.isVisible }
+                checks.append(Check(delivery: "holdBack", name: "칸 바꾸기는 창을 띄움", passed: sent && window != nil, detail: ""))
+                if let window, let path = ProcessInfo.processInfo.environment["KKUK_SHOT"] { OwnWindows.save([window.windowNumber], to: path.replacingOccurrences(of: ".png", with: "-edit.png")) }
+                window?.close()
+            }
         }
         post(.mouseMoved, home)
         delivery = chosen

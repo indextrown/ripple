@@ -2,22 +2,19 @@ import AppKit
 import KkukCore
 import SwiftUI
 
-struct RingItem: Identifiable, Sendable {
+struct RingItem: Identifiable {
     let id: Int
     let name: String
-    let symbol: String
-
-    static let samples: [RingItem] = [
-        ("덮개 켜두기", "laptopcomputer"), ("앱 전환", "square.on.square"), ("PDF 합치기", "doc.badge.plus"),
-        ("PDF 6분할", "square.grid.3x2"), ("PDF를 이미지로", "photo"), ("다운로드 폴더", "folder"),
-        ("ChatGPT 열기", "bubble.left"), ("칸 바꾸기", "slider.horizontal.3"),
-    ].enumerated().map { RingItem(id: $0.offset, name: $0.element.0, symbol: $0.element.1) }
+    var symbol = "app"
+    var icon: NSImage?
+    /// 켜져 있는 기능은 주황색으로 보입니다.
+    var on = false
 }
 
 @MainActor @Observable final class RingModel {
     var visible = false
     var aimed: Int?
-    var items = RingItem.samples
+    var items: [RingItem] = []
 }
 
 struct Annulus: Shape {
@@ -56,6 +53,9 @@ struct RingView: View {
         return LinearGradient(colors: [.white.opacity(bright), .white.opacity(0.12), .white.opacity(bright * 0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
+    /// 링의 칸 수가 바뀌는 순간에도 없는 칸을 가리키지 않게 합니다.
+    private var aimed: Int? { model.aimed.flatMap { model.items.indices.contains($0) ? $0 : nil } }
+
     private func offset(_ i: Int) -> CGSize {
         let a = Double(i) / Double(model.items.count) * 2 * .pi - .pi / 2
         return CGSize(width: radius * cos(a), height: radius * sin(a))
@@ -65,16 +65,23 @@ struct RingView: View {
         VStack(spacing: 9) {
             ZStack {
                 plate
-                if let i = model.aimed {
+                if let i = aimed {
                     Circle().fill(orange.gradient).frame(width: 46, height: 46).offset(offset(i))
                         .transition(.opacity)
                 }
                 ForEach(model.items) { item in
-                    Image(systemName: item.symbol)
-                        .font(.system(size: 19, weight: .medium))
-                        .frame(width: 22, height: 22)
-                        .foregroundStyle(model.aimed == item.id ? Color.white : Color.primary)
-                        .offset(offset(item.id))
+                    Group {
+                        if let icon = item.icon {
+                            Image(nsImage: icon).resizable().frame(width: 30, height: 30)
+                        } else {
+                            Image(systemName: item.symbol)
+                                .font(.system(size: 19, weight: .medium))
+                                .frame(width: 22, height: 22)
+                                .foregroundStyle(aimed == item.id ? Color.white : item.on ? orange : Color.primary)
+                        }
+                    }
+                    .overlay(alignment: .bottom) { if item.on { Circle().fill(aimed == item.id ? .white : orange).frame(width: 4, height: 4).offset(y: 8) } }
+                    .offset(offset(item.id))
                 }
             }
             .frame(width: RingGeometry.diameter, height: RingGeometry.diameter)
@@ -105,7 +112,7 @@ struct RingView: View {
     }
 
     @ViewBuilder private var label: some View {
-        if let i = model.aimed {
+        if let i = aimed {
             Text(model.items[i].name)
                 .font(.system(size: 13, weight: .semibold))
                 .padding(.horizontal, 12).frame(height: 28)
@@ -137,8 +144,9 @@ struct RingView: View {
     var windowNumber: Int { panel.windowNumber }
 
     /// `center`는 왼쪽 위가 원점인 좌표입니다.
-    func show(at center: CGPoint) {
+    func show(_ items: [RingItem], at center: CGPoint) {
         hiding?.cancel()
+        model.items = items
         model.aimed = nil
         // 링 중심은 이름표(9 + 28)만큼 내용 가운데보다 위에 있습니다.
         let middle = CGPoint(x: center.x, y: center.y + (9 + 28) / 2)
@@ -149,8 +157,12 @@ struct RingView: View {
     }
 
     func hide() {
-        model.visible = false
-        hiding = Task { [panel] in
+        // 고른 칸이 잠깐 보이고 나서 사라지게 합니다.
+        let pause = model.aimed == nil ? 0 : 110
+        hiding = Task { [panel, model] in
+            try? await Task.sleep(for: .milliseconds(pause))
+            if Task.isCancelled { return }
+            model.visible = false
             try? await Task.sleep(for: .milliseconds(160))
             if !Task.isCancelled { panel.orderOut(nil) }
         }

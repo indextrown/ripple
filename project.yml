@@ -19,6 +19,8 @@ targets:
         CFBundleShortVersionString: "0.0.1"
         CFBundleVersion: "1"
         LSMinimumSystemVersion: "14.0"
+        CFBundleDevelopmentRegion: ko
+        CFBundleLocalizations: [ko]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.indextrown.KkukLab

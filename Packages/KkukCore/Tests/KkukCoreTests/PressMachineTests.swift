@@ -56,13 +56,21 @@ private func down(_ point: CGPoint = p, _ trigger: Trigger = .left, eligible: Bo
         #expect(outputs.last?.effects == [.run(0)])
     }
 
-    @Test func returningToTheCenterCancels() {
+    @Test func releasingBackInTheCenterKeepsTheRing() {
         var m = PressMachine()
         _ = m.handle(down()); _ = m.handle(.holdElapsed)
         _ = m.handle(.dragged(CGPoint(x: p.x, y: p.y + 70)))
         #expect(m.handle(.dragged(p)).effects == [.aim(nil)])
-        #expect(m.handle(.up(p)).effects == [.cancel])
-        #expect(m.isIdle)
+        #expect(m.handle(.up(p)).effects == [.stick])
+        #expect(m.isRingVisible)
+    }
+
+    @Test func aSecondRingIsPickedByClicking() {
+        var m = PressMachine()
+        m.present(center: p, slots: 4)
+        #expect(m.isRingVisible)
+        _ = m.handle(down(CGPoint(x: p.x, y: p.y + 70)))
+        #expect(m.handle(.up(CGPoint(x: p.x, y: p.y + 70))).effects == [.run(2)])
     }
 
     @Test func releasingInPlaceKeepsTheRingAndThenAClickPicks() {

@@ -7,21 +7,35 @@ import SwiftUI
     var body: some Scene {
         Window("꾹 시험", id: "lab") { LabView(press: delegate.press, lid: delegate.lid) }
             .windowResizability(.contentSize)
+        MenuBarExtra("꾹", systemImage: "circle.circle") { MenuItems(actions: delegate.press.actions) }
+    }
+}
+
+private struct MenuItems: View {
+    let actions: Actions
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("시험 창 열기") { openWindow(id: "lab"); NSApp.activate() }
+        Button("칸 바꾸기") { actions.edit() }
+        Divider()
+        Button("꾹 끝내기") { NSApp.terminate(nil) }
     }
 }
 
 @MainActor final class Delegate: NSObject, NSApplicationDelegate {
-    let press = PressLab()
     let lid = LidTest()
+    private(set) lazy var press = PressLab(lid: lid)
 
     func applicationDidFinishLaunching(_ note: Notification) {
         if CommandLine.arguments.contains("--light") { NSApp.appearance = NSAppearance(named: .aqua) }
         if CommandLine.arguments.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         press.refresh()
+        Task { while true { try? await Task.sleep(for: .seconds(2)); press.refresh() } }
         if CommandLine.arguments.contains("--selftest") { Task { await runSelfTest() } }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    /// 창을 닫아도 링은 계속 열립니다. 끝내기는 메뉴 막대에서 합니다.
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ note: Notification) { lid.stop() }
 
     /// 터미널에서 돌릴 때. 결과를 JSON으로 찍고 끝냅니다.
@@ -34,7 +48,8 @@ import SwiftUI
         for _ in 0..<40 where busy() { try? await Task.sleep(for: .milliseconds(500)) }
         if busy() { print("마우스를 쓰는 중이라 시험하지 않았습니다"); fflush(stdout); return NSApp.terminate(nil) }
         await press.selfTest(CommandLine.arguments.contains("--compare") ? Delivery.allCases : [.holdBack]) { [press] in
-            guard let path = ProcessInfo.processInfo.environment["KKUK_SHOT"], let w = press.pad.window else { return }
+            guard var path = ProcessInfo.processInfo.environment["KKUK_SHOT"], let w = press.pad.window else { return }
+            if !press.apps.isEmpty { path = path.replacingOccurrences(of: ".png", with: "-apps.png") }
             OwnWindows.save([press.tap.ring.windowNumber, w.windowNumber], to: path)
         }
         struct Out: Encodable { let trusted, running: Bool; let timeouts: Int; let slowestMs: Double; let checks: [PressLab.Check] }
