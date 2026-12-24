@@ -108,17 +108,16 @@ Ripple.app/Contents/MacOS/Ripple --selftest    # Debug 빌드 전용. 30초쯤 �
 | `App` | 링, 설정, PDF 창, 업데이트 |
 | `Helper` | 잠자기 설정만 바꾸는 관리자 도우미 |
 | `Packages/RippleCore` | 링 방향, 누름 판단, 켜두기 약속, PDF 처리 |
-| `scripts/release.sh` | 서명, 공증, DMG와 업데이트 목록 만들기 |
+| `scripts/release.sh` | 서명, 공증, DMG와 릴리스 초안 만들기 |
+| `scripts/appcast.sh` | 업데이트 목록에 서명하기 (GitHub Actions에서 실행) |
 
 ### 새 버전 내기
 
-GitHub Actions가 서명하고 공증을 받아서 어느 맥에서든 낼 수 있어요.
+Xcode에 개발자 계정으로 로그인한 맥이면 어디서든 낼 수 있어요. 준비와 인증서 이야기는 [인증서와 배포](docs/releasing.md)에 있어요.
 
 1. `project.yml`의 `MARKETING_VERSION`과 `CURRENT_PROJECT_VERSION`을 올리고, `docs/releases/<버전>.md`에 바뀐 점을 써서 `main`에 머지해요.
-2. `gh workflow run release.yml`을 실행하거나 Actions 탭에서 **Release**를 실행해요.
-3. 만들어진 릴리스 초안을 확인하고 공개해요. 공개하면 쓰던 앱에도 업데이트가 나가요.
-
-저장소 시크릿에는 `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`, `SPARKLE_PRIVATE_KEY`가 있어야 해요. 인증서와 열쇠를 만드는 방법은 [인증서와 배포](docs/releasing.md)에 있어요.
+2. `main`을 받은 뒤 `scripts/release.sh`를 실행해요. 서명과 공증을 받아 릴리스 초안을 만들고, GitHub Actions가 업데이트 목록에 서명해 붙여요.
+3. 초안에 `Ripple.dmg`와 `appcast.xml`이 모두 있는지 보고 공개해요. 공개하면 쓰던 앱에도 업데이트가 나가요.
 
 ## 라이선스
 

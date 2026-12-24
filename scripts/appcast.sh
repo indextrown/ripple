@@ -2,6 +2,7 @@
 # DMG가 든 폴더에 서명한 appcast.xml을 만듭니다: appcast.sh <버전> <폴더> <Sparkle 도구 폴더>
 set -euo pipefail
 cd "${0:A:h}/.."
+: "${SPARKLE_PRIVATE_KEY:?}"
 version=$1 feed=$2 tools=$3
 cp "docs/releases/$version.md" "$feed/Ripple.md"
 print -r -- "$SPARKLE_PRIVATE_KEY" | "$tools/generate_appcast" --ed-key-file - --embed-release-notes \

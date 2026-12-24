@@ -1,80 +1,46 @@
-# project.yml의 버전으로 서명, 공증한 뒤 GitHub 릴리스 초안을 만듭니다. 공개는 사람이 확인하고 합니다.
+# scripts/release.sh가 올린 릴리스 초안의 DMG를 확인하고, 업데이트 목록에 서명해 초안에 붙입니다. 공개는 사람이 합니다.
 name: Release
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: 버전 (예 0.1.2)
+        required: true
       dry_run:
-        description: 연습 (서명과 공증까지만 하고 릴리스는 만들지 않음)
+        description: 연습 (서명만 해 보고 릴리스에는 붙이지 않음)
         type: boolean
         default: false
 permissions:
   contents: write
 concurrency: release
 jobs:
-  release:
+  appcast:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - name: 시크릿 확인
+      - name: DMG 확인
+        run: |
+          mkdir -p feed "$RUNNER_TEMP/dmg"
+          gh release download "v$VERSION" --pattern Ripple.dmg --dir feed
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" feed/Ripple.dmg
+          app="$RUNNER_TEMP/dmg/Ripple.app"
+          codesign --verify --deep --strict -R='notarized and identifier "com.indextrown.Ripple"' "$app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
+          hdiutil detach -quiet "$RUNNER_TEMP/dmg"
+      - name: Sparkle 도구
+        run: |
+          which xcodegen || brew install xcodegen
+          xcodegen generate --quiet
+          xcodebuild -project Ripple.xcodeproj -scheme Ripple -resolvePackageDependencies -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" -quiet
+      - name: 업데이트 목록 서명
         env:
-          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
-          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
-          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
-          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
-          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: |
-          missing=
-          for name in DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID SPARKLE_PRIVATE_KEY; do
-            [ -n "${!name}" ] || missing="$missing $name"
-          done
-          if [ -n "$missing" ]; then echo "::error::없는 시크릿:$missing (docs/releasing.md 참고)"; exit 1; fi
-      - name: 버전 확인
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          version=$(awk -F'"' '/MARKETING_VERSION/ {print $2}' project.yml)
-          if [ "$DRY_RUN" != true ] && gh release view "v$version" >/dev/null 2>&1; then echo "v$version 릴리스가 이미 있습니다"; exit 1; fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-      - run: swift test
-        working-directory: Packages/RippleCore
-      - run: which xcodegen || brew install xcodegen
-      - name: 인증서 넣기
-        env:
-          P12: ${{ secrets.DEVELOPER_ID_P12 }}
-          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
-          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
-        run: |
-          umask 077
-          keychain=$RUNNER_TEMP/release.keychain-db password=$(uuidgen)
-          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 3600 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
-          security list-keychains -d user -s "$keychain" login.keychain-db
-          rm "$RUNNER_TEMP/cert.p12"
-      - name: 서명, 공증, DMG
-        env:
-          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
-          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8" scripts/release.sh
-      - name: 릴리스 초안
+        run: scripts/appcast.sh "$VERSION" feed "$RUNNER_TEMP/packages/artifacts/sparkle/Sparkle/bin"
+      - name: 초안에 붙이기
         if: ${{ !inputs.dry_run }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          { printf '**`Ripple.dmg`를 내려받아 응용 프로그램 폴더로 옮긴 뒤 여세요.**\n\n'; cat "docs/releases/$VERSION.md"; } > "$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Ripple $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
-            "build/release/$VERSION/feed/Ripple.dmg" "build/release/$VERSION/feed/appcast.xml"
-      - name: 열쇠 지우기
-        if: always()
-        run: |
-          security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
-          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/notary.p8"
+        run: gh release upload "v$VERSION" feed/appcast.xml
