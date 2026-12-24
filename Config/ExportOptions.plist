@@ -5,10 +5,8 @@
 	<key>method</key>
 	<string>developer-id</string>
 	<key>destination</key>
-	<string>export</string>
+	<string>upload</string>
 	<key>signingStyle</key>
-	<string>manual</string>
-	<key>signingCertificate</key>
-	<string>Developer ID Application</string>
+	<string>automatic</string>
 </dict>
 </plist>
