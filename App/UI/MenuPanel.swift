@@ -21,7 +21,7 @@ struct MenuPanel: View {
                 }
                 .toggleStyle(.switch).disabled(model.keepAwake.isStarting)
                 Picker("시간", selection: $p.duration) { ForEach(Preferences.Duration.allCases) { Text($0.title).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden()
+                    .pickerStyle(.menu)
                     .onChange(of: p.duration) { model.keepAwake.applyPreferences() }
             }
             .card()

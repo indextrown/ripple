@@ -26,9 +26,9 @@ extension UserDefaults {
         }
     }
     enum Duration: Int, CaseIterable, Identifiable {
-        case one = 3600, two = 7200, unplugged = 0
+        case one = 3600, two = 7200, four = 14400, eight = 28800, unplugged = 0
         var id: Int { rawValue }
-        var title: String { switch self { case .one: "1시간"; case .two: "2시간"; case .unplugged: "전원 뺄 때까지" } }
+        var title: String { switch self { case .one: "1시간"; case .two: "2시간"; case .four: "4시간"; case .eight: "8시간"; case .unplugged: "전원 뺄 때까지" } }
     }
 
     @ObservationIgnored private let store: UserDefaults
