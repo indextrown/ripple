@@ -124,7 +124,7 @@ private struct LidPage: View {
             HelperRow(model: model).card()
             VStack(alignment: .leading, spacing: 8) {
                 Text("언제 끌까요").font(.headline)
-                Picker("시간", selection: $p.duration) { ForEach(Preferences.Duration.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden()
+                Picker("시간", selection: $p.duration) { ForEach(Preferences.Duration.allCases) { Text($0.title).tag($0) } }.pickerStyle(.menu).fixedSize()
                 HStack { Text("배터리가 이만큼 남으면"); Slider(value: Binding(get: { Double(p.batteryFloor) }, set: { p.batteryFloor = Int($0) }), in: 10...80, step: 5); Text("\(p.batteryFloor)%").monospacedDigit().frame(width: 40, alignment: .trailing) }
                 Text("맥이 뜨거워지거나 Ripple이 꺼지면 언제나 저절로 끕니다.").font(.callout).foregroundStyle(.secondary)
             }
