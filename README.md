@@ -118,7 +118,7 @@ GitHub Actions가 서명하고 공증을 받아서 어느 맥에서든 낼 수 �
 2. `gh workflow run release.yml`을 실행하거나 Actions 탭에서 **Release**를 실행해요.
 3. 만들어진 릴리스 초안을 확인하고 공개해요. 공개하면 쓰던 앱에도 업데이트가 나가요.
 
-저장소 시크릿에는 `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`, `SPARKLE_PRIVATE_KEY`가 있어야 해요.
+저장소 시크릿에는 `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`, `SPARKLE_PRIVATE_KEY`가 있어야 해요. 인증서와 열쇠를 만드는 방법은 [인증서와 배포](docs/releasing.md)에 있어요.
 
 ## 라이선스
 
