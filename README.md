@@ -79,7 +79,7 @@ macOS 14 이상에서 쓸 수 있어요. 애플 칩과 인텔 맥을 모두 지�
 
 Ripple은 파일을 이 맥에서만 처리하고 사용 기록을 모으지 않아요. 새 버전을 확인할 때만 GitHub에 접속해요.
 
-## 0.1.0에서 알아 둘 점
+## 0.1.1에서 알아 둘 점
 
 - 왼쪽 버튼을 누르고 있는 동안에는 아래 앱에 누름이 전해지지 않아요. 그래서 브라우저 뒤로 버튼의 ‘길게 누르기’ 같은 동작은 링으로 바뀌어요.
 - 덮개를 닫을 때 화면을 잠글지는 맥의 **잠금 화면** 설정을 따라요.
@@ -109,6 +109,16 @@ Ripple.app/Contents/MacOS/Ripple --selftest    # Debug 빌드 전용. 30초쯤 �
 | `Helper` | 잠자기 설정만 바꾸는 관리자 도우미 |
 | `Packages/RippleCore` | 링 방향, 누름 판단, 켜두기 약속, PDF 처리 |
 | `scripts/release.sh` | 서명, 공증, DMG와 업데이트 목록 만들기 |
+
+### 새 버전 내기
+
+GitHub Actions가 서명하고 공증을 받아서 어느 맥에서든 낼 수 있어요.
+
+1. `project.yml`의 `MARKETING_VERSION`과 `CURRENT_PROJECT_VERSION`을 올리고, `docs/releases/<버전>.md`에 바뀐 점을 써서 `main`에 머지해요.
+2. `gh workflow run release.yml`을 실행하거나 Actions 탭에서 **Release**를 실행해요.
+3. 만들어진 릴리스 초안을 확인하고 공개해요. 공개하면 쓰던 앱에도 업데이트가 나가요.
+
+저장소 시크릿에는 `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`, `SPARKLE_PRIVATE_KEY`가 있어야 해요.
 
 ## 라이선스
 
