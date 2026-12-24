@@ -2,6 +2,11 @@
 name: Release
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 연습 (서명과 공증까지만 하고 릴리스는 만들지 않음)
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency: release
@@ -12,12 +17,27 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      - name: 시크릿 확인
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          missing=
+          for name in DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID SPARKLE_PRIVATE_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then echo "::error::없는 시크릿:$missing (docs/releasing.md 참고)"; exit 1; fi
       - name: 버전 확인
         env:
           GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           version=$(awk -F'"' '/MARKETING_VERSION/ {print $2}' project.yml)
-          if gh release view "v$version" >/dev/null 2>&1; then echo "v$version 릴리스가 이미 있습니다"; exit 1; fi
+          if [ "$DRY_RUN" != true ] && gh release view "v$version" >/dev/null 2>&1; then echo "v$version 릴리스가 이미 있습니다"; exit 1; fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - run: swift test
         working-directory: Packages/RippleCore
@@ -46,6 +66,7 @@ jobs:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8" scripts/release.sh
       - name: 릴리스 초안
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

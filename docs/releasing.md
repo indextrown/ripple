@@ -74,3 +74,9 @@ GitHub Actions에서는 Xcode 로그인을 쓸 수 없어 API 열쇠로 공증�
 ```sh
 gh secret list
 ```
+
+시크릿을 바꿨다면 릴리스를 만들지 않는 연습 실행으로 서명과 공증을 먼저 확인합니다.
+
+```sh
+gh workflow run release.yml -f dry_run=true
+```
