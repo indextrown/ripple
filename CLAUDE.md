@@ -17,6 +17,34 @@ xcodebuild -project Ripple.xcodeproj -scheme Ripple -configuration Debug -derive
 
 서명과 공증은 맥에서, 업데이트 목록 서명은 GitHub Actions에서 합니다. 사용자가 배포를 요청했을 때만 합니다.
 
+### 다른 맥에서 처음 한 번
+
+`Config/Local.xcconfig`가 없으면 처음 쓰는 맥입니다. 배포하기 전에 아래를 먼저 합니다.
+
+1. 사용자에게 Xcode > Settings > Accounts에서 개발자 계정으로 로그인해 달라고 합니다.
+2. 도구를 설치합니다. `gh auth login`은 사용자가 직접 합니다.
+
+   ```sh
+   brew install xcodegen gh
+   gh auth login
+   ```
+
+3. `main`을 받고 서명 팀을 적습니다. 팀 ID는 사용자에게 묻거나 설치된 앱에서 확인합니다.
+
+   ```sh
+   git switch main && git pull
+   cp Config/Local.xcconfig.example Config/Local.xcconfig
+   codesign -dvv /Applications/Ripple.app 2>&1 | grep TeamIdentifier
+   ```
+
+4. 릴리스를 만들지 않는 연습으로 서명과 공증을 확인합니다.
+
+   ```sh
+   scripts/release.sh --dry-run
+   ```
+
+Sparkle 열쇠는 옮기지 않습니다. GitHub 시크릿에 있는 것을 CI가 씁니다.
+
 ### 맥에서 할 일
 
 1. `project.yml`의 `MARKETING_VERSION`과 `CURRENT_PROJECT_VERSION`을 둘 다 올립니다.
@@ -30,7 +58,7 @@ xcodebuild -project Ripple.xcodeproj -scheme Ripple -configuration Debug -derive
    gh release edit v<버전> --draft=false --latest
    ```
 
-처음 쓰는 맥이면 [새 맥 준비하기](docs/releasing.md#새-맥-준비하기)를 먼저 합니다. `Unable to log in with account` 오류가 나면 사용자에게 Xcode > Settings > Accounts에서 다시 로그인해 달라고 합니다.
+`Unable to log in with account` 오류가 나면 사용자에게 Xcode > Settings > Accounts에서 다시 로그인해 달라고 합니다.
 
 ### CI가 하는 일
 
