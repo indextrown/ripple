@@ -6,8 +6,8 @@ options:
 configFiles: { Debug: Config/Shared.xcconfig, Release: Config/Shared.xcconfig }
 settings:
   base:
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1.1"
+    CURRENT_PROJECT_VERSION: "2"
 packages:
   RippleCore: { path: Packages/RippleCore }
   Sparkle: { url: https://github.com/sparkle-project/Sparkle, exactVersion: 2.11.0 }
@@ -39,7 +39,7 @@ targets:
         LSUIElement: true
         NSHumanReadableCopyright: "© 2026 indextrown"
         SUFeedURL: https://github.com/indextrown/ripple/releases/latest/download/appcast.xml
-        SUPublicEDKey: "j2qD8fMfxYsNK+0BW7+1ArIdpiK8ZITTSPYyaWawwwo="
+        SUPublicEDKey: "OLUnLxgJpHlje6JELgUN2xZJN6wT0QHYOJxQZdvnhXI="
         SUEnableAutomaticChecks: true
         SUScheduledCheckInterval: 86400
     settings:
