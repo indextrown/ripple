@@ -75,6 +75,13 @@ final class PressEngine: @unchecked Sendable {
         CFRunLoopWakeUp(loop)
     }
 
+    /// 떠 있는 링을 아무것도 고르지 않고 닫습니다. 고정해 둔 채 화면이 잠겼을 때 씁니다.
+    func close() {
+        guard let loop else { return }
+        CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { @Sendable [self] in if machine.isRingVisible { _ = escape(nil, nil) } }
+        CFRunLoopWakeUp(loop)
+    }
+
     private func emit(_ effect: PressMachine.Effect) {
         DispatchQueue.main.async { [handler] in MainActor.assumeIsolated { handler(effect) } }
     }
@@ -107,6 +114,7 @@ final class PressEngine: @unchecked Sendable {
         if type == .tapDisabledByUserInput { return true }
         if type == .tapDisabledByTimeout {
             if let mouseTap { CGEvent.tapEnable(tap: mouseTap, enable: true) }
+            if machine.isRingVisible { setRingTap(true) }
             return true
         }
         let config = self.config, point = event.location
@@ -136,17 +144,23 @@ final class PressEngine: @unchecked Sendable {
             if optionOpen { _ = handle(.dragged(point), event, proxy) } else { hover(point) }
             return true
         case .keyDown:
-            guard event.getIntegerValueField(.keyboardEventKeycode) == 53 else { return true }
-            optionOpen = false
-            return handle(.escape, event, proxy)
+            return event.getIntegerValueField(.keyboardEventKeycode) == 53 ? escape(event, proxy) : true
         default: return true
         }
+    }
+
+    private func escape(_ event: CGEvent?, _ proxy: CGEventTapProxy?) -> Bool {
+        let pass = handle(.escape, event, proxy)
+        // Option으로 연 링에는 마우스의 ‘뗌’이 오지 않습니다. 기다리면 다음에 열리지 않습니다.
+        if optionOpen { optionOpen = false; machine.reset() }
+        return pass
     }
 
     private func down(_ point: CGPoint, _ trigger: Trigger, _ allowed: Bool, _ config: Config) -> PressMachine.Input {
         if machine.isIdle { machine.config.slots = config.slots }
         let area = config.screens.first { $0.contains(point) }
-        return .down(point, center: RingGeometry.center(for: point, in: area ?? .infinite), trigger: trigger, eligible: allowed && area != nil)
+        // 잠금 화면에서는 링이 보이지 않는 채 칸이 실행될 수 있어 끼어들지 않습니다.
+        return .down(point, center: RingGeometry.center(for: point, in: area ?? .infinite), trigger: trigger, eligible: allowed && area != nil && !Power.screenLocked)
     }
 
     private func optionChanged(_ flags: CGEventFlags, _ point: CGPoint, _ config: Config) {
@@ -164,7 +178,7 @@ final class PressEngine: @unchecked Sendable {
             }
         } else if optionOpen, !held.contains(.maskAlternate) {
             optionOpen = false
-            _ = handle(.up(point), nil, nil)
+            _ = handle(.up(CGEvent(source: nil)?.location ?? point), nil, nil)
         }
     }
 
@@ -182,7 +196,7 @@ final class PressEngine: @unchecked Sendable {
             case .startTimer:
                 heldDown = event?.copy()
                 if let timer { CFRunLoopTimerInvalidate(timer) }
-                timer = after(config.hold) { [self] in _ = handle(.holdElapsed, nil, nil) }
+                timer = after(config.hold) { [self] in if !Power.screenLocked { _ = handle(.holdElapsed, nil, nil) } }
             case .cancelTimer:
                 if let timer { CFRunLoopTimerInvalidate(timer) }
                 timer = nil

@@ -1,3 +1,4 @@
+import RippleCore
 import SwiftUI
 
 /// 메뉴 막대에서 여는 패널. 덮개 켜두기가 켜져 있는지, 언제 꺼지는지를 먼저 보여 줍니다.
@@ -27,7 +28,7 @@ struct MenuPanel: View {
             .card()
             if model.keepAwake.isOn {
                 VStack(spacing: 8) {
-                    line("clock", "남은 시간", model.keepAwake.remaining.map(Self.time) ?? "전원 뺄 때까지")
+                    line("clock", "남은 시간", model.keepAwake.remaining.map { Words.time(Double($0)) } ?? "전원 뺄 때까지")
                     line("battery.50percent", "배터리", "\(model.keepAwake.battery.map { "\($0)%" } ?? "없음"), \(p.batteryFloor)%에서 끔")
                     line("thermometer.medium", "맥 온도", model.keepAwake.hot ? "뜨거움" : "정상")
                 }
@@ -35,6 +36,14 @@ struct MenuPanel: View {
             } else if model.keepAwake.leftOn {
                 Text("시간이나 배터리와 상관없이 계속 켜져 있습니다. 스위치를 끄면 다시 잠듭니다.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).card()
+            }
+            if let last = model.keepAwake.last {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(last.title)
+                    if !last.detail.isEmpty { Text(last.detail).foregroundStyle(.secondary) }
+                    Text(last.at, format: .dateTime.month().day().hour().minute()).foregroundStyle(.secondary)
+                }
+                .font(.callout).fixedSize(horizontal: false, vertical: true).card()
             }
             VStack(spacing: 2) {
                 item("칸 바꾸기", "slider.horizontal.3") { model.showSettings(.slots) }
@@ -47,8 +56,6 @@ struct MenuPanel: View {
         .frame(width: 300)
         .tint(Color.ripple)
     }
-
-    static func time(_ s: Int) -> String { s >= 3600 ? "\(s / 3600)시간 \(s % 3600 / 60)분" : s >= 60 ? "\(s / 60)분" : "\(s)초" }
 
     private func line(_ symbol: String, _ name: String, _ value: String) -> some View {
         HStack { Image(systemName: symbol).frame(width: 20); Text(name); Spacer(); Text(value).foregroundStyle(.secondary).monospacedDigit() }

@@ -100,6 +100,36 @@ private func down(_ point: CGPoint = p, _ trigger: Trigger = .hold, eligible: Bo
         #expect(m.isIdle)
     }
 
+    /// 파일을 누르고 머뭇거리다 끌어 옮기는 때. 엉뚱한 칸이 실행되면 안 됩니다.
+    @Test(arguments: [Trigger.hold, .instant]) func releasingFarAwayRunsNothing(trigger: Trigger) {
+        var m = PressMachine()
+        _ = m.handle(down(p, trigger)); _ = m.handle(.holdElapsed)
+        #expect(m.handle(.dragged(CGPoint(x: p.x + 90, y: p.y))).effects == [.aim(2)])
+        #expect(m.handle(.dragged(CGPoint(x: p.x + 900, y: p.y))).effects == [.aim(nil)])
+        #expect(m.handle(.up(CGPoint(x: p.x + 900, y: p.y))) == .init(.swallow, [.cancel]))
+        #expect(m.isIdle)
+    }
+
+    @Test func aLongFlickStillPicksAndComingBackAimsAgain() {
+        var m = PressMachine()
+        _ = m.handle(down()); _ = m.handle(.holdElapsed)
+        _ = m.handle(.dragged(CGPoint(x: p.x + 900, y: p.y)))
+        #expect(m.handle(.dragged(CGPoint(x: p.x + 240, y: p.y))).effects == [.aim(2)])
+        #expect(m.handle(.up(CGPoint(x: p.x + 240, y: p.y))).effects == [.run(2)])
+    }
+
+    /// 화면 구석에서는 링이 안쪽으로 밀려 열립니다. 그때도 보이는 칸은 모두 고를 수 있어야 합니다.
+    @Test func everyVisibleSlotIsInReachFromACorner() {
+        let screen = CGRect(x: 0, y: 38, width: 1512, height: 900)
+        for corner in [CGPoint(x: 0, y: 38), CGPoint(x: 1511, y: 38), CGPoint(x: 0, y: 937), CGPoint(x: 1511, y: 937)] {
+            let c = RingGeometry.center(for: corner, in: screen)
+            for i in 0..<8 {
+                let a = Double(i) * .pi / 4
+                #expect(!RingGeometry.isFar(CGPoint(x: c.x + 100 * cos(a), y: c.y + 100 * sin(a)), origin: corner, center: c))
+            }
+        }
+    }
+
     @Test func escapePassesWhenNoRingIsOpen() {
         var m = PressMachine()
         #expect(m.handle(.escape).disposition == .pass)

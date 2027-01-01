@@ -44,10 +44,11 @@ extension UserDefaults {
     var updateMode: UpdateMode { didSet { store.set(updateMode.rawValue, forKey: "updateMode") } }
     var onboarded: Bool { didSet { store.set(onboarded, forKey: "onboarded") } }
 
-    /// 왼쪽 버튼을 누른 채 쓰는 일이 많은 앱. 처음부터 빼 둡니다.
+    /// 왼쪽 버튼을 누른 채 쓰는 일이 많은 앱. 처음부터 빼 둡니다. 마지막 둘은 iPhone 미러링과 시뮬레이터입니다.
     static let usuallyExcluded = [
         "com.adobe.Photoshop", "com.adobe.illustrator", "com.adobe.PremierePro", "com.adobe.AfterEffects", "com.apple.FinalCut", "com.apple.logic10",
         "com.blackmagic-design.DaVinciResolve", "com.figma.Desktop", "com.bohemiancoding.sketch3", "org.blenderfoundation.blender", "com.valvesoftware.steam",
+        "com.apple.ScreenContinuity", "com.apple.iphonesimulator",
     ]
 
     init(store: UserDefaults = .ripple) {

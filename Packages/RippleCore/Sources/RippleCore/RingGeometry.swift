@@ -6,6 +6,8 @@ public enum RingGeometry {
     public static let holeDiameter: CGFloat = 86
     /// 누른 채 밀 때, 이만큼 움직여야 칸을 고른 것으로 봅니다. 눈에 보이는 구멍 크기와 거의 같습니다.
     public static let deadZone: CGFloat = 38
+    /// 누른 채 링에서 이보다 멀어지면 고르지 않습니다. 파일을 끌어 옮기던 중일 수 있습니다.
+    public static let reach: CGFloat = 250
     /// 링 아래 이름표가 들어갈 자리.
     public static let labelRoom: CGFloat = 44
 
@@ -16,6 +18,11 @@ public enum RingGeometry {
         let step = 2 * CGFloat.pi / CGFloat(count)
         let index = Int(((atan2(dy, dx) + .pi / 2) / step).rounded())
         return ((index % count) + count) % count
+    }
+
+    /// 누른 자리와 링 가운데에서 모두 멀리 벗어났는지. 화면 구석에서는 링이 누른 자리에서 떨어져 열립니다.
+    public static func isFar(_ point: CGPoint, origin: CGPoint, center: CGPoint) -> Bool {
+        [origin, center].allSatisfy { hypot(point.x - $0.x, point.y - $0.y) > reach }
     }
 
     /// 링이 남아 있을 때 누른 자리의 칸. 링 밖이나 가운데 구멍이면 nil입니다.

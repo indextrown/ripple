@@ -6,6 +6,8 @@ import Testing
 private final class FakeMac: @unchecked Sendable {
     var disabled = false, time = 0.0, battery: Int? = 80, onPower = false, thermal = 0, refuses = false
     var log: [Bool] = []
+    /// 도우미가 직접 재운 횟수
+    var naps = 0
     /// 디스크에 저장된 값. 맥은 이 값을 `lag`번 기다린 뒤에야 반영합니다.
     var saved = false, lag = 0
     let marker = FileManager.default.temporaryDirectory.appending(path: "ripple \(UUID().uuidString)/restore")
@@ -14,7 +16,8 @@ private final class FakeMac: @unchecked Sendable {
         AwakeKeeper(world: .init(setSleepDisabled: { [self] in log.append($0); if refuses { return false }; saved = $0; if lag == 0 { disabled = $0 }; return true },
                                  isSleepDisabled: { [self] in disabled }, now: { [self] in time },
                                  power: { [self] in (battery, onPower, thermal) },
-                                 wait: { [self] in if lag > 0 { lag -= 1; if lag == 0 { disabled = saved } } }), marker: marker)
+                                 wait: { [self] in if lag > 0 { lag -= 1; if lag == 0 { disabled = saved } } },
+                                 sleepIfClosed: { [self] in if !disabled { naps += 1 } }), marker: marker)
     }
     deinit { try? FileManager.default.removeItem(at: marker.deletingLastPathComponent()) }
 }
@@ -44,7 +47,16 @@ private final class FakeMac: @unchecked Sendable {
         let mac = FakeMac(), k = mac.keeper()
         _ = k.begin(hour)
         mac.time = 29; k.tick(); #expect(mac.disabled)
-        mac.time = 31; k.tick(); #expect(!mac.disabled)
+        mac.time = 31; k.tick(); #expect(!mac.disabled && mac.naps == 1, "앱이 없으니 도우미가 재웁니다")
+    }
+
+    /// 앱이 살아 있으면 쓰는 사람이 있는지 아는 앱이 재웁니다.
+    @Test func leavesSleepingToTheAppWhenItIsAlive() {
+        let mac = FakeMac(), k = mac.keeper()
+        _ = k.begin(hour); mac.battery = 20; _ = k.renew(); k.tick()
+        #expect(!mac.disabled && mac.naps == 0)
+        mac.battery = 80; _ = k.begin(hour); k.clear()
+        #expect(mac.naps == 0)
     }
 
     @Test func unlimitedNeedsPower() {
@@ -53,7 +65,21 @@ private final class FakeMac: @unchecked Sendable {
         mac.onPower = true
         #expect(k.begin(forever) == nil && k.renew().remaining == -1)
         mac.time = 90_000; _ = k.renew(); k.tick(); #expect(mac.disabled)
-        mac.onPower = false; k.tick(); #expect(!mac.disabled)
+        mac.onPower = false; mac.time += 30; _ = k.renew(); k.tick(); #expect(!mac.disabled && k.renew().ending == "unplugged")
+    }
+
+    /// 접촉이 나빠 1초만 끊기거나 플러그를 옮겨 꽂아도 이어집니다. 배터리 기준도 같습니다.
+    @Test(arguments: [0, 3600]) func aBriefPowerDropIsNotUnplugging(seconds: Int) {
+        let mac = FakeMac(), k = mac.keeper()
+        (mac.onPower, mac.battery) = (true, 15)
+        #expect(k.begin(.init(seconds: seconds, batteryFloor: 20)) == nil)
+        for drop in [1.0, 29, 1] {
+            mac.time += 60; mac.onPower = true; _ = k.renew(); k.tick()
+            mac.time += drop; mac.onPower = false; _ = k.renew(); k.tick()
+            #expect(mac.disabled, "\(drop)초 끊김")
+        }
+        mac.time += 30; _ = k.renew(); k.tick()
+        #expect(!mac.disabled && k.renew().ending == (seconds == 0 ? "unplugged" : "battery"))
     }
 
     @Test func recoversAfterACrash() {
@@ -115,5 +141,21 @@ private final class FakeMac: @unchecked Sendable {
         _ = k.begin(.init(seconds: 7200, batteryFloor: 20))
         #expect(mac.log == [true] && k.renew().remaining == 7200)
         k.end(.asked); #expect(!mac.disabled)
+    }
+
+    @Test func changingTheBatteryFloorKeepsTheClock() {
+        let mac = FakeMac(), k = mac.keeper()
+        _ = k.begin(hour); mac.time = 1000
+        #expect(k.begin(.init(seconds: 3600, batteryFloor: 50)) == nil && k.renew().remaining == 2600)
+        mac.battery = 50; k.tick(); #expect(!mac.disabled && k.renew().ending == "battery")
+    }
+
+    /// 예전에는 ‘켜지 못했습니다’라고 하고 예전 조건으로 계속 켜 두었습니다.
+    @Test(arguments: [(3600, 90, "battery"), (0, 20, "unplugged")])
+    func changingToTermsAlreadyReachedTurnsItOff(seconds: Int, floor: Int, why: String) {
+        let mac = FakeMac(), k = mac.keeper()
+        _ = k.begin(hour); mac.time = 10
+        #expect(k.begin(.init(seconds: seconds, batteryFloor: floor)) != nil)
+        #expect(!mac.disabled && !k.isActive && k.renew().ending == why && !mac.hasMarker)
     }
 }

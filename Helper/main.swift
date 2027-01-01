@@ -5,19 +5,11 @@ import RippleCore
 final class Service: NSObject, NSXPCListenerDelegate, RippleHelperProtocol, @unchecked Sendable {
     private let keeper = AwakeKeeper(
         world: .init(
-            setSleepDisabled: { on in
-                let p = Process()
-                p.executableURL = URL(filePath: "/usr/bin/pmset")
-                p.arguments = ["-a", "disablesleep", on ? "1" : "0"]
-                p.standardOutput = FileHandle.nullDevice
-                p.standardError = FileHandle.nullDevice
-                guard (try? p.run()) != nil else { return false }
-                p.waitUntilExit()
-                return p.terminationStatus == 0
-            },
+            setSleepDisabled: { Power.pmset("-a", "disablesleep", $0 ? "1" : "0") },
             isSleepDisabled: { Power.sleepDisabled },
             now: { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 },
-            power: { let b = Power.battery(); return (b.level, b.onPower, ProcessInfo.processInfo.thermalState.rawValue) }
+            power: { let b = Power.battery(); return (b.level, b.onPower, ProcessInfo.processInfo.thermalState.rawValue) },
+            sleepIfClosed: { if Power.lidClosed, Power.rootDomain("AppleClamshellCausesSleep") { _ = Power.pmset("sleepnow") } }
         ),
         marker: URL(filePath: "/Library/Application Support/\(HelperLink.appID)/restore")
     )
