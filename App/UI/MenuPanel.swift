@@ -16,7 +16,7 @@ struct MenuPanel: View {
                 .card()
             }
             VStack(alignment: .leading, spacing: 10) {
-                Toggle(isOn: Binding(get: { model.keepAwake.isOn }, set: { _ in model.keepAwake.toggle() })) {
+                Toggle(isOn: Binding(get: { model.keepAwake.isAwake }, set: { _ in model.keepAwake.toggle() })) {
                     Label("덮개 닫아도 켜두기", systemImage: "laptopcomputer").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .toggleStyle(.switch).disabled(model.keepAwake.isStarting)
@@ -32,6 +32,9 @@ struct MenuPanel: View {
                     line("thermometer.medium", "맥 온도", model.keepAwake.hot ? "뜨거움" : "정상")
                 }
                 .card()
+            } else if model.keepAwake.leftOn {
+                Text("시간이나 배터리와 상관없이 계속 켜져 있습니다. 스위치를 끄면 다시 잠듭니다.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).card()
             }
             VStack(spacing: 2) {
                 item("칸 바꾸기", "slider.horizontal.3") { model.showSettings(.slots) }

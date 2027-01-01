@@ -1,6 +1,6 @@
 import Foundation
 
-/// 관리자 도우미의 알맹이. 켤 때 원래 값을 적어 두고, 끝나면 그 값으로 되돌립니다.
+/// 관리자 도우미의 알맹이. 켤 때 표시를 남기고, 끝나면 맥이 다시 잠들 수 있게 되돌립니다.
 /// 설정을 바꾸는 일과 시계를 밖에서 받아, 실제 맥을 건드리지 않고 시험할 수 있습니다.
 public final class AwakeKeeper: @unchecked Sendable {
     public struct World: Sendable {
@@ -8,18 +8,22 @@ public final class AwakeKeeper: @unchecked Sendable {
         public var isSleepDisabled: @Sendable () -> Bool
         public var now: @Sendable () -> Double
         public var power: @Sendable () -> (battery: Int?, onPower: Bool, thermal: Int)
+        /// 쓴 값이 반영되기를 기다리는 한 걸음
+        public var wait: @Sendable () -> Void
 
         public init(setSleepDisabled: @escaping @Sendable (Bool) -> Bool, isSleepDisabled: @escaping @Sendable () -> Bool,
-                    now: @escaping @Sendable () -> Double, power: @escaping @Sendable () -> (battery: Int?, onPower: Bool, thermal: Int)) {
+                    now: @escaping @Sendable () -> Double, power: @escaping @Sendable () -> (battery: Int?, onPower: Bool, thermal: Int),
+                    wait: @escaping @Sendable () -> Void = { usleep(50_000) }) {
             self.setSleepDisabled = setSleepDisabled
             self.isSleepDisabled = isSleepDisabled
             self.now = now
             self.power = power
+            self.wait = wait
         }
     }
 
     private let world: World
-    /// 맥이 갑자기 꺼져도 다음에 켤 때 되돌릴 수 있게 남기는 표시. 원래 값이 들어 있습니다.
+    /// 맥이 갑자기 꺼져도 다음에 켤 때 되돌릴 수 있게 남기는 표시. 되돌린 것을 확인해야 지웁니다.
     private let marker: URL
     private let lock = NSLock()
     private var lease: AwakeLease?
@@ -35,8 +39,8 @@ public final class AwakeKeeper: @unchecked Sendable {
     /// 지난번에 되돌리지 못하고 끝났으면 지금 되돌립니다.
     public func recover() {
         lock.withLock {
-            guard lease == nil, let data = try? Data(contentsOf: marker) else { return }
-            restore(to: data == Data("1".utf8))
+            guard lease == nil, FileManager.default.fileExists(atPath: marker.path(percentEncoded: false)) else { return }
+            restore()
         }
     }
 
@@ -50,10 +54,10 @@ public final class AwakeKeeper: @unchecked Sendable {
             if lease == nil {
                 do {
                     try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try Data((world.isSleepDisabled() ? "1" : "0").utf8).write(to: marker, options: .atomic)
+                    try Data().write(to: marker, options: .atomic)
                 } catch { return "되돌릴 값을 적어 두지 못해 켜지 않았습니다" }
-                guard world.setSleepDisabled(true), world.isSleepDisabled() else {
-                    restore(to: false)
+                guard set(true) else {
+                    restore()
                     return "macOS가 잠자기 설정을 바꾸지 못하게 했습니다"
                 }
             }
@@ -74,6 +78,15 @@ public final class AwakeKeeper: @unchecked Sendable {
 
     public func end(_ why: AwakeLease.Ending) { lock.withLock { finish(why) } }
 
+    /// 사용자가 직접 끕니다. 켠 기록이 없어도, 켜진 채 남은 설정까지 끕니다.
+    public func clear() {
+        lock.withLock {
+            lease = nil
+            lastEnding = .asked
+            restore()
+        }
+    }
+
     /// 몇 초마다 불러 끝낼 때인지 봅니다.
     public func tick() {
         lock.withLock {
@@ -86,13 +99,21 @@ public final class AwakeKeeper: @unchecked Sendable {
         guard lease != nil else { return }
         lease = nil
         lastEnding = why
-        restore(to: (try? Data(contentsOf: marker)) == Data("1".utf8))
+        restore()
     }
 
-    private func restore(to disabled: Bool) {
+    private func restore() {
+        // 지금 꺼짐으로 읽혀도 반드시 씁니다. 부팅 직후에는 저장된 ‘켜짐’이 아직 반영되지 않았을 수 있습니다.
         // 되돌리기에 실패하면 표시를 남겨, 다음 확인 때 다시 시도합니다.
-        guard world.isSleepDisabled() == disabled || world.setSleepDisabled(disabled) else { return }
+        guard set(false) else { return }
         try? FileManager.default.removeItem(at: marker)
         rmdir(marker.deletingLastPathComponent().path(percentEncoded: false))
+    }
+
+    /// 값을 쓰고, 정말 바뀌었는지 1.5초까지 기다려 확인합니다. macOS는 쓴 값을 조금 늦게 반영하기도 합니다.
+    private func set(_ disabled: Bool) -> Bool {
+        guard world.setSleepDisabled(disabled) else { return false }
+        for _ in 0..<30 where world.isSleepDisabled() != disabled { world.wait() }
+        return world.isSleepDisabled() == disabled
     }
 }

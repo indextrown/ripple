@@ -83,7 +83,7 @@ import SwiftUI
 
     private var ringItems: [RingItem] {
         slots.list.enumerated().map { i, slot in
-            let on = slot == .lid && keepAwake.isOn
+            let on = slot == .lid && keepAwake.isAwake
             return RingItem(id: i, name: on ? "덮개 켜두기 끄기" : slot.name, symbol: slot.symbol, icon: slot.icon, on: on)
         }
     }

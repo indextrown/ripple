@@ -63,7 +63,7 @@ final class Service: NSObject, NSXPCListenerDelegate, RippleHelperProtocol, @unc
     func renew(reply: @escaping @Sendable (Bool, Int, String?) -> Void) {
         queue.async { [self] in let r = keeper.renew(); reply(r.active, r.remaining, r.ending) }
     }
-    func end(reply: @escaping @Sendable () -> Void) { queue.async { [self] in keeper.end(.asked); reply() } }
+    func end(reply: @escaping @Sendable () -> Void) { queue.async { [self] in keeper.clear(); reply() } }
     func version(reply: @escaping @Sendable (String) -> Void) {
         reply(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
     }

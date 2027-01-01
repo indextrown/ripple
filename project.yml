@@ -6,8 +6,8 @@ options:
 configFiles: { Debug: Config/Shared.xcconfig, Release: Config/Shared.xcconfig }
 settings:
   base:
-    MARKETING_VERSION: "0.1.1"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "0.1.2"
+    CURRENT_PROJECT_VERSION: "3"
 packages:
   RippleCore: { path: Packages/RippleCore }
   Sparkle: { url: https://github.com/sparkle-project/Sparkle, exactVersion: 2.11.0 }
