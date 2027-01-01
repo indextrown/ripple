@@ -7,7 +7,7 @@ import SwiftUI
         MenuBarExtra {
             MenuPanel(model: delegate.model)
         } label: {
-            Image(delegate.model.keepAwake.isOn ? "MenuOn" : "Menu").accessibilityLabel("Ripple")
+            Image(delegate.model.keepAwake.isAwake ? "MenuOn" : "Menu").accessibilityLabel("Ripple")
         }
         .menuBarExtraStyle(.window)
     }

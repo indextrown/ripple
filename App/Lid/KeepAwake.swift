@@ -7,6 +7,10 @@ import ServiceManagement
     enum Helper { case missing, needsApproval, ready }
 
     private(set) var isOn = false
+    /// Ripple이 켜지 않았는데 맥의 잠자기가 막혀 있음. 지난번에 되돌리지 못했거나 다른 앱이 켠 것입니다.
+    private(set) var leftOn = false
+    /// 덮개를 닫아도 맥이 깨어 있는지. 스위치와 아이콘은 이 값을 보여 줍니다.
+    var isAwake: Bool { isOn || leftOn }
     private(set) var isStarting = false
     /// 남은 초. 시간 제한이 없으면 nil입니다.
     private(set) var remaining: Int?
@@ -37,6 +41,7 @@ import ServiceManagement
         let b = Power.battery()
         battery = b.level
         hot = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        leftOn = helper == .ready && !isOn && !isStarting && Power.sleepDisabled
     }
 
     // MARK: 도우미
@@ -119,7 +124,7 @@ import ServiceManagement
 
     // MARK: 켜고 끄기
 
-    func toggle() { Task { if isOn { await turnOff() } else { await turnOn() } } }
+    func toggle() { Task { if isAwake { await turnOff() } else { await turnOn() } } }
 
     func turnOn() async {
         refresh()
@@ -130,7 +135,10 @@ import ServiceManagement
         let problem: String? = await ask(fallback: "도우미가 응답하지 않습니다") { [preferences] helper, done in
             helper.begin(seconds: preferences.duration.rawValue, batteryFloor: preferences.batteryFloor) { done($0) }
         }
-        if let problem { return notify("exclamationmark.triangle", "켜지 못했습니다", problem) }
+        if let problem {
+            if !isOn { unlink() }
+            return notify("exclamationmark.triangle", "켜지 못했습니다", problem)
+        }
         let wasOn = isOn
         isOn = true
         await step()
@@ -145,8 +153,9 @@ import ServiceManagement
         }
     }
 
+    /// 배터리나 시간과 상관없이 언제나 끌 수 있습니다.
     func turnOff() async {
-        guard isOn else { return }
+        guard isAwake else { return }
         await ask(fallback: ()) { helper, done in helper.end { done(()) } }
         stopped(.asked)
     }
@@ -165,7 +174,7 @@ import ServiceManagement
     }
 
     private func stopped(_ why: AwakeLease.Ending) {
-        guard isOn else { return }
+        guard isAwake else { return }
         watchLid()
         isOn = false
         remaining = nil
@@ -175,8 +184,9 @@ import ServiceManagement
         activity = nil
         unlink()
         if !lidWasClosed { beats = [] }
+        refresh()
         if Power.sleepDisabled {
-            notify("exclamationmark.triangle", "잠자기 설정을 되돌리지 못했습니다", "맥을 다시 켜면 도우미가 되돌립니다")
+            notify("exclamationmark.triangle", "잠자기 설정을 되돌리지 못했습니다", "덮개 켜두기를 한 번 더 꺼 주세요")
         } else {
             notify("laptopcomputer", "덮개 켜두기 꺼짐", why == .asked ? "이제 덮개를 닫으면 잠듭니다" : why.reason)
         }
