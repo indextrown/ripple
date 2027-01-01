@@ -126,10 +126,11 @@ private struct LidPage: View {
                 Text("언제 끌까요").font(.headline)
                 Picker("시간", selection: $p.duration) { ForEach(Preferences.Duration.allCases) { Text($0.title).tag($0) } }.pickerStyle(.menu).fixedSize()
                 HStack { Text("배터리가 이만큼 남으면"); Slider(value: Binding(get: { Double(p.batteryFloor) }, set: { p.batteryFloor = Int($0) }), in: 10...80, step: 5); Text("\(p.batteryFloor)%").monospacedDigit().frame(width: 40, alignment: .trailing) }
-                Text("맥이 뜨거워지거나 Ripple이 꺼지면 언제나 저절로 끕니다.").font(.callout).foregroundStyle(.secondary)
+                Text("맥이 뜨거워지거나 Ripple이 꺼지면 언제나 저절로 끕니다. 덮개를 닫은 채 꺼지면 맥이 잠듭니다.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 6) {
                 Toggle("덮개를 닫으면 화면 끄기", isOn: $p.darkWhenClosed)
+                Text("닫은 채 화면이 다시 켜지면, 아무도 쓰지 않을 때 다시 끕니다. 외부 모니터나 원격 제어를 쓰는 동안에는 끄지 않습니다.").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Text("화면이 꺼질 때 잠글지는 맥의 잠금 화면 설정을 따릅니다.").font(.callout).foregroundStyle(.secondary)
                     Button("설정 열기") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Lock-Screen-Settings.extension")!) }.buttonStyle(.link)

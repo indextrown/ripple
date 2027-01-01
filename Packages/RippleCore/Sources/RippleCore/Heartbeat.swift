@@ -13,6 +13,8 @@ public struct Heartbeat: Codable, Sendable, Equatable {
     public var sleepDisabled: Bool
     public var thermal: Int
     public var locked: Bool
+    /// 맥을 켠 뒤로 잠든 시간(초).
+    public var asleep: Double { continuous - awake }
 
     public init(time: Date, continuous: Double, awake: Double, lidClosed: Bool, battery: Int?, onPower: Bool, sleepDisabled: Bool, thermal: Int, locked: Bool) {
         self.time = time
@@ -55,5 +57,20 @@ public struct LidReport: Codable, Sendable, Equatable {
         return LidReport(verdict: verdict, total: total, lidClosed: closed, asleep: asleep, longestGap: gap,
                          batteryUsed: levels.isEmpty ? nil : levels.first! - levels.last!,
                          hottest: beats.map(\.thermal).max() ?? 0)
+    }
+
+    public var title: String { asleep > 0 ? "덮개를 닫은 동안 잠들었습니다" : "덮개를 닫은 \(Words.time(total)) 동안 켜져 있었습니다" }
+    public var detail: String {
+        if asleep > 0 { return "\(Words.time(total)) 가운데 \(Words.time(asleep))" }
+        return batteryUsed.map { $0 > 0 ? "배터리 \($0)% 사용" : "" } ?? ""
+    }
+}
+
+public enum Words {
+    /// 45초, 12분, 4시간 39분
+    public static func time(_ seconds: Double) -> String {
+        let s = Int(seconds), hours = s / 3600, minutes = s % 3600 / 60
+        if hours > 0 { return minutes > 0 ? "\(hours)시간 \(minutes)분" : "\(hours)시간" }
+        return minutes > 0 ? "\(minutes)분" : "\(s)초"
     }
 }

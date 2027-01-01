@@ -10,15 +10,18 @@ public final class AwakeKeeper: @unchecked Sendable {
         public var power: @Sendable () -> (battery: Int?, onPower: Bool, thermal: Int)
         /// 쓴 값이 반영되기를 기다리는 한 걸음
         public var wait: @Sendable () -> Void
+        /// 덮개를 닫은 채면 맥을 재웁니다. macOS는 잠자기 막기가 풀려도 이미 닫힌 덮개를 다시 보지 않습니다.
+        public var sleepIfClosed: @Sendable () -> Void
 
         public init(setSleepDisabled: @escaping @Sendable (Bool) -> Bool, isSleepDisabled: @escaping @Sendable () -> Bool,
                     now: @escaping @Sendable () -> Double, power: @escaping @Sendable () -> (battery: Int?, onPower: Bool, thermal: Int),
-                    wait: @escaping @Sendable () -> Void = { usleep(50_000) }) {
+                    wait: @escaping @Sendable () -> Void = { usleep(50_000) }, sleepIfClosed: @escaping @Sendable () -> Void = {}) {
             self.setSleepDisabled = setSleepDisabled
             self.isSleepDisabled = isSleepDisabled
             self.now = now
             self.power = power
             self.wait = wait
+            self.sleepIfClosed = sleepIfClosed
         }
     }
 
@@ -44,11 +47,15 @@ public final class AwakeKeeper: @unchecked Sendable {
         }
     }
 
-    /// 켜지 못했으면 까닭을 돌려줍니다.
+    /// 켜거나, 켜 둔 채 조건을 바꿉니다. 켜지 못했으면 까닭을 돌려줍니다.
     public func begin(_ terms: AwakeLease.Terms) -> String? {
         lock.withLock {
-            let fresh = AwakeLease(terms, now: world.now()), p = world.power()
-            if let no = fresh.ending(now: world.now(), battery: p.battery, onPower: p.onPower, thermal: p.thermal) {
+            let now = world.now(), p = world.power()
+            var fresh = lease ?? AwakeLease(terms, now: now)
+            fresh.change(to: terms, now: now)
+            if let no = fresh.ending(now: now, battery: p.battery, onPower: p.onPower, thermal: p.thermal) {
+                // 켜 둔 채 바꾼 조건에 이미 닿았으면 바로 끕니다. 예전 조건으로 계속 켜 두지 않습니다.
+                finish(no)
                 return no == .unplugged ? "전원을 연결해야 시간 제한 없이 켤 수 있습니다" : no.reason
             }
             if lease == nil {
@@ -100,6 +107,8 @@ public final class AwakeKeeper: @unchecked Sendable {
         lease = nil
         lastEnding = why
         restore()
+        // 다른 까닭으로 끝나면 앱이 남아서, 쓰는 사람이 없을 때 재웁니다. 앱이 사라졌으면 여기서 재웁니다.
+        if why == .silent { world.sleepIfClosed() }
     }
 
     private func restore() {

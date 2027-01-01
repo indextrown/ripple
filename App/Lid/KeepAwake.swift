@@ -2,9 +2,10 @@ import AppKit
 import RippleCore
 import ServiceManagement
 
-/// 관리자 도우미에게 잠자기 막기를 부탁하고, 덮개를 닫은 동안을 기록합니다.
+/// 관리자 도우미에게 잠자기 막기를 부탁하고, 덮개를 닫은 동안을 지켜봅니다.
 @MainActor @Observable final class KeepAwake {
     enum Helper { case missing, needsApproval, ready }
+    struct Record: Equatable { let at: Date, title: String, detail: String }
 
     private(set) var isOn = false
     /// Ripple이 켜지 않았는데 맥의 잠자기가 막혀 있음. 지난번에 되돌리지 못했거나 다른 앱이 켠 것입니다.
@@ -17,15 +18,20 @@ import ServiceManagement
     private(set) var battery: Int?
     private(set) var hot = false
     private(set) var helper = Helper.missing
+    /// 저절로 꺼졌거나 덮개를 열었을 때의 마지막 기록. 알림을 놓쳐도 메뉴 막대에서 볼 수 있습니다.
+    private(set) var last: Record?
 
+    /// 누른 사람이 바로 볼 답
     @ObservationIgnored var notify: (_ symbol: String, _ title: String, _ detail: String) -> Void = { _, _, _ in }
+    /// 저절로 일어난 일. 화면을 볼 수 있을 때까지 미룹니다.
+    @ObservationIgnored var tell: (_ symbol: String, _ title: String, _ detail: String) -> Void = { _, _, _ in }
     @ObservationIgnored var askApproval: () -> Void = {}
     private let preferences: Preferences
     private var connection: NSXPCConnection?
     private var loop: Task<Void, Never>?
     private var activity: NSObjectProtocol?
-    private var beats: [Heartbeat] = []
-    private var lidWasClosed = false
+    private var applying: Task<Void, Never>?
+    private var lid = LidWatch()
 
     @ObservationIgnored private var linkOptions = NSXPCConnection.Options.privileged
 
@@ -136,21 +142,18 @@ import ServiceManagement
             helper.begin(seconds: preferences.duration.rawValue, batteryFloor: preferences.batteryFloor) { done($0) }
         }
         if let problem {
-            if !isOn { unlink() }
+            // 켜 둔 채 바꾼 조건에 이미 닿았으면 도우미가 바로 껐습니다. 까닭은 step이 알립니다.
+            if isOn { return await step() }
+            unlink()
             return notify("exclamationmark.triangle", "켜지 못했습니다", problem)
         }
         let wasOn = isOn
+        if !wasOn { (lid, last) = (LidWatch(), nil) }
         isOn = true
         await step()
         guard isOn, !wasOn else { return }
         notify("laptopcomputer", "덮개 켜두기 켜짐", preferences.duration == .unplugged ? "전원을 빼면 꺼집니다" : "\(preferences.duration.title) 뒤나 배터리 \(preferences.batteryFloor)%에서 꺼집니다")
-        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "덮개를 닫아도 켜 두는 중")
-        loop = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
-                await self?.step()
-            }
-        }
+        watch()
     }
 
     /// 배터리나 시간과 상관없이 언제나 끌 수 있습니다.
@@ -160,74 +163,80 @@ import ServiceManagement
         stopped(.asked)
     }
 
-    /// 켜져 있는 동안 설정을 바꾸면 바로 반영합니다.
-    func applyPreferences() { if isOn { Task { await turnOn() } } }
-
-    private func step() async {
-        guard isOn else { return }
-        let r: (Bool, Int, String?) = await ask(fallback: (false, 0, "silent")) { helper, done in helper.renew { done(($0, $1, $2)) } }
-        guard isOn else { return }
-        guard r.0 else { return stopped(r.2.flatMap(AwakeLease.Ending.init) ?? .silent) }
-        remaining = r.1 < 0 ? nil : r.1
-        refresh()
-        watchLid()
+    /// 켜져 있는 동안 바꾼 설정을 반영합니다. 막대를 끄는 동안에는 손을 뗄 때까지 기다립니다.
+    func applyPreferences() {
+        applying?.cancel()
+        applying = Task {
+            repeat { try? await Task.sleep(for: .milliseconds(300)) } while !Task.isCancelled && (isStarting || NSEvent.pressedMouseButtons & 1 == 1)
+            if !Task.isCancelled, isOn { await turnOn() }
+        }
     }
 
-    private func stopped(_ why: AwakeLease.Ending) {
-        guard isAwake else { return }
-        watchLid()
-        isOn = false
-        remaining = nil
+    /// 켜 둔 동안, 그리고 덮개를 닫은 채 끝났으면 맥이 잠들 때까지 지켜봅니다.
+    private func watch() {
+        guard loop == nil else { return }
+        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "덮개를 닫아도 켜 두는 중")
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                await self?.step()
+            }
+        }
+    }
+
+    private func unwatch() {
         loop?.cancel()
         loop = nil
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
+    }
+
+    private func step() async {
+        if isOn {
+            let r: (Bool, Int, String?) = await ask(fallback: (false, 0, "silent")) { helper, done in helper.renew { done(($0, $1, $2)) } }
+            guard isOn else { return }
+            guard r.0 else { return stopped(r.2.flatMap(AwakeLease.Ending.init) ?? .silent) }
+            remaining = r.1 < 0 ? nil : r.1
+            refresh()
+        }
+        switch lid.look(scene, darken: preferences.darkWhenClosed) {
+        case .darken: Task.detached { Power.pmset("displaysleepnow") }
+        case .sleep: Task.detached { Power.pmset("sleepnow") }
+        case let .opened(r): record(r.asleep > 0 ? "moon.zzz" : "checkmark", r.title, r.detail)
+        case nil: break
+        }
+        if !isOn, lid.isDone { unwatch() }
+    }
+
+    private func stopped(_ why: AwakeLease.Ending) {
+        guard isAwake else { return }
+        if !isOn { lid = LidWatch() }
+        let now = scene, closed = lid.end(now)
+        isOn = false
+        remaining = nil
         unlink()
-        if !lidWasClosed { beats = [] }
         refresh()
+        // macOS는 잠자기 막기가 풀려도 이미 닫힌 덮개를 다시 보지 않으므로, 쓰는 사람이 없을 때 직접 재웁니다.
+        if lid.isDone { unwatch() } else { watch() }
         if Power.sleepDisabled {
-            notify("exclamationmark.triangle", "잠자기 설정을 되돌리지 못했습니다", "덮개 켜두기를 한 번 더 꺼 주세요")
+            let problem = ("exclamationmark.triangle", "잠자기 설정을 되돌리지 못했습니다", "덮개 켜두기를 한 번 더 꺼 주세요")
+            if why == .asked { notify(problem.0, problem.1, problem.2) } else { record(problem.0, problem.1, problem.2) }
+        } else if why == .asked {
+            notify("laptopcomputer", "덮개 켜두기 꺼짐", now.beat.lidClosed ? "다 쓰고 나면 맥이 잠듭니다" : "이제 덮개를 닫으면 잠듭니다")
         } else {
-            notify("laptopcomputer", "덮개 켜두기 꺼짐", why == .asked ? "이제 덮개를 닫으면 잠듭니다" : why.reason)
+            record("laptopcomputer", "덮개 켜두기 꺼짐", closed.map { "\(why.reason). \($0.title)" } ?? why.reason)
         }
     }
 
-    // MARK: 덮개
+    /// 저절로 일어난 일은 알림을 놓쳐도 볼 수 있게 남겨 둡니다.
+    private func record(_ symbol: String, _ title: String, _ detail: String) {
+        last = Record(at: .now, title: title, detail: detail)
+        tell(symbol, title, detail)
+    }
 
-    private func watchLid() {
+    private var scene: LidWatch.Scene {
         let beat = Power.beat()
-        if beat.lidClosed {
-            beats.append(beat)
-            if !lidWasClosed, preferences.darkWhenClosed, !hasOtherScreen { darken() }
-        } else if lidWasClosed {
-            beats.append(beat)
-            report()
-        }
-        lidWasClosed = beat.lidClosed
-    }
-
-    /// 덮개를 열면 그동안 정말 켜져 있었는지 알려 줍니다.
-    private func report() {
-        let r = LidReport.make(from: beats, needed: 0)
-        beats = []
-        guard r.total >= 5 else { return }
-        let time = r.total < 90 ? "\(Int(r.total))초" : "\(Int((r.total / 60).rounded()))분"
-        if r.asleep > 0 { notify("moon.zzz", "덮개를 닫은 동안 잠들었습니다", "\(time) 가운데 \(Int(r.asleep))초") }
-        else { notify("checkmark", "덮개를 닫은 \(time) 동안 켜져 있었습니다", r.batteryUsed.map { $0 > 0 ? "배터리 \($0)% 사용" : "" } ?? "") }
-    }
-
-    /// 외부 모니터를 쓰고 있으면 화면을 끄지 않습니다.
-    private var hasOtherScreen: Bool {
-        var ids = [CGDirectDisplayID](repeating: 0, count: 16), n: UInt32 = 0
-        CGGetOnlineDisplayList(16, &ids, &n)
-        return ids.prefix(Int(n)).contains { CGDisplayIsBuiltin($0) == 0 }
-    }
-
-    /// 화면을 끕니다. 잠그는 것은 맥의 ‘잠금 화면’ 설정을 따릅니다.
-    private func darken() {
-        let p = Process()
-        p.executableURL = URL(filePath: "/usr/bin/pmset")
-        p.arguments = ["displaysleepnow"]
-        try? p.run()
+        guard beat.lidClosed else { return .init(beat: beat) }
+        return .init(beat: beat, screenOn: Power.screenOn, otherScreen: Power.otherScreen, held: Power.screenHeld, idle: Power.idle)
     }
 }

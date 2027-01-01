@@ -121,11 +121,14 @@ public struct PressMachine: Sendable {
             return Output(.pass)
 
         case let (.open(origin, center, old), .dragged(point)):
-            let slot = RingGeometry.slot(from: origin, to: point, count: config.slots)
+            let far = RingGeometry.isFar(point, origin: origin, center: center)
+            let slot = far ? nil : RingGeometry.slot(from: origin, to: point, count: config.slots)
             state = .open(origin: origin, center: center, slot: slot)
             return Output(.swallow, slot == old ? [] : [.aim(slot)])
 
-        case let (.open(_, center, slot), .up):
+        case let (.open(origin, center, slot), .up(point)):
+            // 멀리 끌고 가서 놓았으면 아무것도 실행하지 않고 닫습니다.
+            if RingGeometry.isFar(point, origin: origin, center: center) { state = .idle; return Output(.swallow, [.cancel]) }
             if let slot { state = .idle; return Output(.swallow, [.run(slot)]) }
             state = .sticky(center: center)
             return Output(.swallow, [.stick])

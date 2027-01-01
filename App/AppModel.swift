@@ -32,9 +32,12 @@ import SwiftUI
         updater = Updater(preferences: preferences)
         engine = PressEngine { [weak self] in self?.receive($0) }
         let show: (String, String, String) -> Void = { [hud] in hud.show($0, $1, $2, seconds: $0.contains("exclamation") ? 5 : 2.6) }
+        let tell: (String, String, String) -> Void = { [hud] in hud.tell($0, $1, $2) }
+        hud.canBeSeen = { !Power.screenLocked && Power.screenOn && (!Power.lidClosed || Power.otherScreen) }
         keepAwake.notify = show
+        keepAwake.tell = tell
         keepAwake.askApproval = { [weak self] in self?.explainHelper() }
-        updater.notify = show
+        updater.notify = tell
         updater.isBusy = { [weak self] in self.map { $0.keepAwake.isOn || $0.jobs.values.contains(where: \.working) } ?? false }
     }
 
@@ -50,6 +53,10 @@ import SwiftUI
             }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.configure() } }
+        // 잠금을 풀면 미뤄 둔 알림을 보여 줍니다. 바탕화면이 나타날 틈을 둡니다.
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in try? await Task.sleep(for: .seconds(1)); self?.refresh() }
+        }
         configure()
         refresh()
         Task { [weak self] in
@@ -74,7 +81,9 @@ import SwiftUI
         if trusted, !listening { listening = engine.start() }
         if !trusted, listening { engine.stop(); listening = false; ring.hide() }
         if engine.config.screens != Screens.usable { configure() }
+        if Power.screenLocked { engine.close() }
         if !keepAwake.isOn { keepAwake.refresh() }
+        hud.flush()
     }
 
     func askAccessibility() { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
